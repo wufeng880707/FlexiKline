@@ -147,6 +147,17 @@ class PositionOverlay extends BusinessOverlayObject {
 
     _drawDashedLine(canvas, rect.left, rect.right, entryDy, entryColor, lineWidth);
     _drawEntryLabel(canvas, ctx, entryDy, false);
+
+    if (data.hasTp) {
+      final tpDy = ctx.valueToDy(FlexiNum.fromNum(data.tpPrice!));
+      _drawDashedLine(canvas, rect.left, rect.right, tpDy, tpColor, lineWidth);
+      _drawPriceTag(canvas, ctx, tpDy, 'TP ${data.tpPrice!.toStringAsFixed(ctx.precision)}', tpColor, false);
+    }
+    if (data.hasSl) {
+      final slDy = ctx.valueToDy(FlexiNum.fromNum(data.slPrice!));
+      _drawDashedLine(canvas, rect.left, rect.right, slDy, slColor, lineWidth);
+      _drawPriceTag(canvas, ctx, slDy, 'SL ${data.slPrice!.toStringAsFixed(ctx.precision)}', slColor, false);
+    }
   }
 
   @override
@@ -226,10 +237,10 @@ class PositionOverlay extends BusinessOverlayObject {
     final entryDy = ctx.valueToDy(FlexiNum.fromNum(data.entryPrice));
 
     // TP/SL 线检测
-    if (ctx.isEditing && data.hasTp) {
+    if (data.hasTp) {
       final tpDy = ctx.valueToDy(FlexiNum.fromNum(data.tpPrice!));
       if ((position.dy - tpDy).abs() < hitTestDistance) {
-        if ((position.dx - (rect.left + 16)).abs() < handleSize) {
+        if (ctx.isEditing && (position.dx - (rect.left + 16)).abs() < handleSize) {
           return BusinessOverlayHitResult(
             objectId: id,
             area: BusinessOverlayHitArea.dragHandle,
@@ -243,10 +254,10 @@ class PositionOverlay extends BusinessOverlayObject {
         );
       }
     }
-    if (ctx.isEditing && data.hasSl) {
+    if (data.hasSl) {
       final slDy = ctx.valueToDy(FlexiNum.fromNum(data.slPrice!));
       if ((position.dy - slDy).abs() < hitTestDistance) {
-        if ((position.dx - (rect.left + 16)).abs() < handleSize) {
+        if (ctx.isEditing && (position.dx - (rect.left + 16)).abs() < handleSize) {
           return BusinessOverlayHitResult(
             objectId: id,
             area: BusinessOverlayHitArea.dragHandle,

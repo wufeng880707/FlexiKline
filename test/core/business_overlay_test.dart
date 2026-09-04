@@ -197,7 +197,7 @@ void main() {
       expect(controller.businessOverlayState.isNormal, isTrue);
     });
 
-    test('position normal paint keeps tp/sl zones hidden until selected', () {
+    test('position normal paint shows tp/sl lines without selected controls', () {
       final queriedPrices = <double>[];
       final overlay = PositionOverlay(
         data: const PositionData(
@@ -215,7 +215,7 @@ void main() {
       overlay.paintNormal(canvas, _overlayContext(queriedPrices: queriedPrices));
       recorder.endRecording().dispose();
 
-      expect(queriedPrices, [100]);
+      expect(queriedPrices, [100, 120, 80]);
     });
 
     test('position hidden tp/sl controls only hit after selected', () {
@@ -233,7 +233,10 @@ void main() {
       final normalCtx = _overlayContext();
       final editCtx = _overlayContext(isEditing: true);
 
-      expect(overlay.hitTest(const Offset(16, 80), normalCtx), isNull);
+      expect(
+        overlay.hitTest(const Offset(16, 80), normalCtx)?.area,
+        BusinessOverlayHitArea.line,
+      );
       expect(
         overlay.hitTest(const Offset(16, 80), editCtx)?.area,
         BusinessOverlayHitArea.dragHandle,
