@@ -302,8 +302,11 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
       markRepaintDraw();
       markRepaintBusinessOverlayGeometry();
     } else if (smoothFactor < 1.0) {
-      // offset 被 clamp 未变化时, 仍需触发重绘以继续 smoothMinMax 收敛
+      // offset 被 clamp 未变化时, 仍需触发重绘以继续 smoothMinMax 收敛。
+      // BusinessOverlay 使用主图 valueToDy；Y 轴平滑收敛期间也必须同步刷新，
+      // 否则持仓/委托线会停在上一帧，直到 panEnd reset 后才跳变或消失。
       markRepaintChart();
+      markRepaintBusinessOverlayGeometry();
     }
   }
 

@@ -112,6 +112,49 @@ void main() {
       expect(geometryRepaintCount, 2);
     });
 
+    test('clamped inertial pan still repaints business overlay geometry while y-axis smoothing converges', () async {
+      final scenario = ControllerScenario(
+        config: FakeFlexiKlineConfiguration(
+          mainIndicatorDefaultSize: const Size(400, 300),
+        ),
+      );
+      addTearDown(scenario.dispose);
+
+      const spec = KlineSpec(
+        symbol: 'BTC-USDT',
+        interval: FlexiTimeInterval(1, TimeUnit.minute),
+        precision: 2,
+      );
+      await scenario.initWithData(
+        spec,
+        await genRandomCandleList(count: 80, interval: spec.interval),
+        canvasWidth: 400,
+      );
+
+      final controller = scenario.controller;
+      controller
+        ..paintDxOffset = controller.maxPaintDxOffset
+        ..addBusinessOverlay(
+          _TestBusinessOverlay(id: 'overlay-1', hitDy: 40),
+        );
+
+      var geometryRepaintCount = 0;
+      controller.repaintBusinessOverlayGeometry.addListener(() {
+        geometryRepaintCount++;
+      });
+
+      final pan = GestureData.pan(const Offset(200, 100))..update(const Offset(220, 100));
+      controller.onChartMove(pan, 0.5);
+
+      expect(controller.paintDxOffset, controller.maxPaintDxOffset);
+      expect(
+        geometryRepaintCount,
+        1,
+        reason: '惯性到达边界后 offset 被 clamp，但主图 min/max 仍在平滑收敛；'
+            'BusinessOverlay 依赖同一套 valueToDy 映射，必须同步刷新。',
+      );
+    });
+
     test('normal state tap on invisible action area selects instead of closing', () async {
       final scenario = ControllerScenario(
         config: FakeFlexiKlineConfiguration(
