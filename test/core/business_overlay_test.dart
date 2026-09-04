@@ -14,6 +14,8 @@
 
 library;
 
+import 'dart:ui' as ui;
+
 import 'package:flexi_formatter/date_time.dart' show TimeUnit;
 import 'package:flexi_kline/flexi_kline.dart';
 import 'package:flutter/painting.dart';
@@ -194,7 +196,106 @@ void main() {
       expect(actions.single.action, BusinessOverlayAction.close);
       expect(controller.businessOverlayState.isNormal, isTrue);
     });
+
+    test('position normal paint keeps tp/sl zones hidden until selected', () {
+      final queriedPrices = <double>[];
+      final overlay = PositionOverlay(
+        data: const PositionData(
+          positionId: 'position-1',
+          side: PositionSide.long,
+          entryPrice: 100,
+          quantity: 1,
+          tpPrice: 120,
+          slPrice: 80,
+        ),
+      );
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+
+      overlay.paintNormal(canvas, _overlayContext(queriedPrices: queriedPrices));
+      recorder.endRecording().dispose();
+
+      expect(queriedPrices, [100]);
+    });
+
+    test('position hidden tp/sl controls only hit after selected', () {
+      final overlay = PositionOverlay(
+        data: const PositionData(
+          positionId: 'position-1',
+          side: PositionSide.long,
+          entryPrice: 100,
+          quantity: 1,
+          tpPrice: 120,
+          slPrice: 80,
+        ),
+      );
+
+      final normalCtx = _overlayContext();
+      final editCtx = _overlayContext(isEditing: true);
+
+      expect(overlay.hitTest(const Offset(16, 80), normalCtx), isNull);
+      expect(
+        overlay.hitTest(const Offset(16, 80), editCtx)?.area,
+        BusinessOverlayHitArea.dragHandle,
+      );
+      expect(
+        overlay.hitTest(const Offset(16, 100), normalCtx)?.area,
+        BusinessOverlayHitArea.line,
+      );
+      expect(
+        overlay.hitTest(const Offset(16, 100), editCtx)?.area,
+        BusinessOverlayHitArea.dragHandle,
+      );
+    });
+
+    test('pending order hidden controls only hit after selected', () {
+      final overlay = PendingOrderOverlay(
+        data: const PendingOrderData(
+          id: 'order-1',
+          side: OrderSide.buy,
+          price: 100,
+          quantity: 1,
+        ),
+      );
+
+      final normalCtx = _overlayContext();
+      final editCtx = _overlayContext(isEditing: true);
+      final closePosition = Offset(normalCtx.chartRect.right - 16, 100);
+
+      expect(
+        overlay.hitTest(const Offset(16, 100), normalCtx)?.area,
+        BusinessOverlayHitArea.line,
+      );
+      expect(
+        overlay.hitTest(const Offset(16, 100), editCtx)?.area,
+        BusinessOverlayHitArea.dragHandle,
+      );
+      expect(
+        overlay.hitTest(closePosition, normalCtx)?.area,
+        BusinessOverlayHitArea.line,
+      );
+      expect(
+        overlay.hitTest(closePosition, editCtx)?.area,
+        BusinessOverlayHitArea.close,
+      );
+    });
   });
+}
+
+BusinessOverlayPaintContext _overlayContext({
+  bool isEditing = false,
+  List<double>? queriedPrices,
+}) {
+  return BusinessOverlayPaintContext(
+    chartRect: const Rect.fromLTWH(0, 0, 300, 200),
+    precision: 1,
+    valueToDy: (value) {
+      queriedPrices?.add(value.toDouble());
+      return 200 - value.toDouble();
+    },
+    dyToValue: (dy) => FlexiNum.fromNum(200 - dy),
+    isEditing: isEditing,
+  );
 }
 
 class _TestBusinessOverlay extends BusinessOverlayObject {

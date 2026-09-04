@@ -152,21 +152,23 @@ class PendingOrderOverlay extends BusinessOverlayObject {
     if (position.dx < rect.left || position.dx > rect.right) return null;
     if ((position.dy - dy).abs() > hitTestDistance) return null;
 
-    // 拖拽手柄区域（左侧）
-    if ((position.dx - (rect.left + 16)).abs() < handleSize) {
+    // 拖拽手柄区域（左侧）只在选中后显示/响应。
+    if (ctx.isEditing && (position.dx - (rect.left + 16)).abs() < handleSize) {
       return BusinessOverlayHitResult(
         objectId: id,
         area: BusinessOverlayHitArea.dragHandle,
       );
     }
 
-    // 关闭按钮区域
-    final closeBtnRect = _getCloseBtnRect(ctx, dy);
-    if (closeBtnRect.contains(position)) {
-      return BusinessOverlayHitResult(
-        objectId: id,
-        area: BusinessOverlayHitArea.close,
-      );
+    // 关闭按钮区域只在选中后显示/响应。
+    if (ctx.isEditing) {
+      final closeBtnRect = _getCloseBtnRect(ctx, dy);
+      if (closeBtnRect.contains(position)) {
+        return BusinessOverlayHitResult(
+          objectId: id,
+          area: BusinessOverlayHitArea.close,
+        );
+      }
     }
 
     // 整条线

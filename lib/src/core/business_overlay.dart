@@ -177,7 +177,7 @@ mixin BusinessOverlayBinding on KlineBindingBase, SettingBinding, StateBinding, 
 
   // ========== PaintContext ==========
 
-  BusinessOverlayPaintContext? _buildPaintContext() {
+  BusinessOverlayPaintContext? _buildPaintContext({bool isEditing = false}) {
     final main = mainPaintObject;
     if (main.chartRect.isEmpty) return null;
     return BusinessOverlayPaintContext(
@@ -185,6 +185,7 @@ mixin BusinessOverlayBinding on KlineBindingBase, SettingBinding, StateBinding, 
       precision: klineData.precision,
       valueToDy: (value) => main.valueToDy(value, correct: false),
       dyToValue: (dy) => main.dyToValue(dy, check: false),
+      isEditing: isEditing,
     );
   }
 
@@ -203,7 +204,8 @@ mixin BusinessOverlayBinding on KlineBindingBase, SettingBinding, StateBinding, 
     // 处于 Editing 态：先检测当前选中对象的控件
     if (state.isEditing) {
       final editObj = state.object!;
-      final hit = editObj.hitTest(position, ctx);
+      final editCtx = _buildPaintContext(isEditing: true);
+      final hit = editCtx != null ? editObj.hitTest(position, editCtx) : null;
       if (hit != null) {
         switch (hit.area) {
           case BusinessOverlayHitArea.close:
@@ -276,7 +278,7 @@ mixin BusinessOverlayBinding on KlineBindingBase, SettingBinding, StateBinding, 
     final state = _boState.value;
     if (!state.isEditing) return false;
 
-    final ctx = _buildPaintContext();
+    final ctx = _buildPaintContext(isEditing: true);
     if (ctx == null) return false;
 
     final obj = state.object!;
@@ -289,7 +291,7 @@ mixin BusinessOverlayBinding on KlineBindingBase, SettingBinding, StateBinding, 
     final state = _boState.value;
     if (!state.isEditing) return false;
 
-    final ctx = _buildPaintContext();
+    final ctx = _buildPaintContext(isEditing: true);
     if (ctx == null) return false;
 
     final obj = state.object!;
@@ -316,7 +318,7 @@ mixin BusinessOverlayBinding on KlineBindingBase, SettingBinding, StateBinding, 
     final state = _boState.value;
     if (!state.isDragging) return;
 
-    final ctx = _buildPaintContext();
+    final ctx = _buildPaintContext(isEditing: true);
     final obj = state.object!;
     final objectId = obj.id;
     final result = ctx != null ? obj.onDragEnd(ctx) : null;
@@ -370,10 +372,11 @@ mixin BusinessOverlayBinding on KlineBindingBase, SettingBinding, StateBinding, 
     if (editingId != null) {
       final editingObj = _boManager.findById(editingId);
       if (editingObj != null) {
+        final editCtx = _buildPaintContext(isEditing: true) ?? ctx;
         if (state.isDragging) {
-          editingObj.paintDragging(canvas, ctx);
+          editingObj.paintDragging(canvas, editCtx);
         } else {
-          editingObj.paintEditing(canvas, ctx);
+          editingObj.paintEditing(canvas, editCtx);
         }
       }
     }

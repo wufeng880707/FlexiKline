@@ -147,19 +147,6 @@ class PositionOverlay extends BusinessOverlayObject {
 
     _drawDashedLine(canvas, rect.left, rect.right, entryDy, entryColor, lineWidth);
     _drawEntryLabel(canvas, ctx, entryDy, false);
-
-    if (data.hasTp) {
-      final tpDy = ctx.valueToDy(FlexiNum.fromNum(data.tpPrice!));
-      _drawZone(canvas, ctx, entryDy, tpDy, tpColor.withValues(alpha: zoneTpAlpha));
-      _drawDashedLine(canvas, rect.left, rect.right, tpDy, tpColor, lineWidth);
-      _drawPriceTag(canvas, ctx, tpDy, 'TP ${data.tpPrice!.toStringAsFixed(ctx.precision)}', tpColor, false);
-    }
-    if (data.hasSl) {
-      final slDy = ctx.valueToDy(FlexiNum.fromNum(data.slPrice!));
-      _drawZone(canvas, ctx, entryDy, slDy, slColor.withValues(alpha: zoneSlAlpha));
-      _drawDashedLine(canvas, rect.left, rect.right, slDy, slColor, lineWidth);
-      _drawPriceTag(canvas, ctx, slDy, 'SL ${data.slPrice!.toStringAsFixed(ctx.precision)}', slColor, false);
-    }
   }
 
   @override
@@ -239,7 +226,7 @@ class PositionOverlay extends BusinessOverlayObject {
     final entryDy = ctx.valueToDy(FlexiNum.fromNum(data.entryPrice));
 
     // TP/SL 线检测
-    if (data.hasTp) {
+    if (ctx.isEditing && data.hasTp) {
       final tpDy = ctx.valueToDy(FlexiNum.fromNum(data.tpPrice!));
       if ((position.dy - tpDy).abs() < hitTestDistance) {
         if ((position.dx - (rect.left + 16)).abs() < handleSize) {
@@ -256,7 +243,7 @@ class PositionOverlay extends BusinessOverlayObject {
         );
       }
     }
-    if (data.hasSl) {
+    if (ctx.isEditing && data.hasSl) {
       final slDy = ctx.valueToDy(FlexiNum.fromNum(data.slPrice!));
       if ((position.dy - slDy).abs() < hitTestDistance) {
         if ((position.dx - (rect.left + 16)).abs() < handleSize) {
@@ -277,18 +264,20 @@ class PositionOverlay extends BusinessOverlayObject {
     // 开仓价线
     if ((position.dy - entryDy).abs() > hitTestDistance) return null;
 
-    if ((position.dx - (rect.left + 16)).abs() < handleSize) {
+    if (ctx.isEditing && (position.dx - (rect.left + 16)).abs() < handleSize) {
       return BusinessOverlayHitResult(objectId: id, area: BusinessOverlayHitArea.dragHandle);
     }
 
-    final closeBtnRect = _getCloseBtnRect(ctx, entryDy);
-    if (closeBtnRect.contains(position)) {
-      return BusinessOverlayHitResult(objectId: id, area: BusinessOverlayHitArea.close);
-    }
+    if (ctx.isEditing) {
+      final closeBtnRect = _getCloseBtnRect(ctx, entryDy);
+      if (closeBtnRect.contains(position)) {
+        return BusinessOverlayHitResult(objectId: id, area: BusinessOverlayHitArea.close);
+      }
 
-    final tpSlBtnRect = _getTpSlBtnRect(ctx, entryDy);
-    if (tpSlBtnRect.contains(position)) {
-      return BusinessOverlayHitResult(objectId: id, area: BusinessOverlayHitArea.tpSl);
+      final tpSlBtnRect = _getTpSlBtnRect(ctx, entryDy);
+      if (tpSlBtnRect.contains(position)) {
+        return BusinessOverlayHitResult(objectId: id, area: BusinessOverlayHitArea.tpSl);
+      }
     }
 
     return BusinessOverlayHitResult(objectId: id, area: BusinessOverlayHitArea.line);

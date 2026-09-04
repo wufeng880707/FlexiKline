@@ -24,6 +24,7 @@ class BusinessOverlayPaintContext {
     required this.precision,
     required this.valueToDy,
     required this.dyToValue,
+    this.isEditing = false,
   });
 
   /// 主图绘制区域
@@ -37,4 +38,9 @@ class BusinessOverlayPaintContext {
 
   /// 像素 Y 坐标 → 价格值
   final FlexiNum? Function(double dy) dyToValue;
+
+  /// 当前上下文是否用于已选中的编辑态对象。
+  ///
+  /// 普通态只命中和绘制最小可识别信息；编辑态才展示/响应按钮、手柄和 TP/SL 区域。
+  final bool isEditing;
 }
