@@ -86,7 +86,6 @@ class _AVLSettingPageState
         lineWidth = _currentParam.appearance.lineWidth;
       }
     } catch (e) {
-      debugPrint('获取AVL配置失败: $e');
       // 使用默认配置
       _originalParam = const AVLParam();
       _currentParam = _originalParam;
@@ -204,11 +203,6 @@ class _AVLSettingPageState
 
   @override
   Future<void> saveSettings() async {
-    debugPrint('保存AVL设置:');
-    debugPrint('  线条颜色: ${lineColor.toString()}');
-    debugPrint('  线条宽度: $lineWidth');
-    debugPrint('  当前参数: $_currentParam');
-
     try {
       final klineState = ref.read(klineStateProvider(widget.controller));
       final controller = klineState.controller;
@@ -229,23 +223,15 @@ class _AVLSettingPageState
           newIndicator,
           enabled: enabled,
         );
-
-        debugPrint('AVL指标参数已更新');
-      } else {
-        debugPrint('AVL指标未找到，无法更新');
-      }
+      } else {}
 
       // 保存原始参数为新的参考值
       _originalParam = _currentParam;
-    } catch (e) {
-      debugPrint('保存AVL设置失败: $e');
-    }
+    } catch (_) {}
   }
 
   @override
   Future<void> resetToDefault() async {
-    debugPrint('重置AVL设置为默认值');
-
     try {
       // 创建默认配置实例
       final defaultConfig = DefaultFlexiKlineConfiguration(ref: ref);
@@ -267,8 +253,6 @@ class _AVLSettingPageState
           lineColor = _currentParam.appearance.color;
           lineWidth = _currentParam.appearance.lineWidth;
         });
-
-        debugPrint('AVL指标已重置为默认配置: $_currentParam');
       } else {
         // 如果没有找到默认配置，使用硬编码的默认值
         setState(() {
@@ -276,11 +260,8 @@ class _AVLSettingPageState
           lineColor = _currentParam.appearance.color;
           lineWidth = _currentParam.appearance.lineWidth;
         });
-
-        debugPrint('使用硬编码默认值重置AVL指标');
       }
     } catch (e) {
-      debugPrint('重置AVL设置失败: $e');
       // 出错时使用硬编码的默认值
       setState(() {
         _currentParam = const AVLParam();

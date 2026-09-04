@@ -120,70 +120,57 @@ extension type FlexiNum._(Object _value) {
   }
 
   FlexiNum operator +(FlexiNum other) {
-    if (_value is num) {
-      if (other._value is num) {
-        return FlexiNum._(_value + other._value);
-      } else if (other._value is Decimal) {
-        return FlexiNum._(_value + other._value.toDouble());
-      }
-    } else if (_value is Decimal) {
-      if (other._value is Decimal) {
-        return FlexiNum._(_value + other._value);
-      } else if (other._value is num) {
-        return FlexiNum._(_value + other._value.toDecimal());
-      }
+    final left = _value;
+    final right = other._value;
+    if (left is num) {
+      if (right is num) return FlexiNum._(left + right);
+      if (right is Decimal) return FlexiNum._(left + right.toDouble());
+    } else if (left is Decimal) {
+      if (right is Decimal) return FlexiNum._(left + right);
+      if (right is num) return FlexiNum._(left + right.toDecimal());
     }
     throw const FlexiNumException('FlexiNum operator + Type not match!');
   }
 
   FlexiNum operator -(FlexiNum other) {
-    if (_value is num) {
-      if (other._value is num) {
-        return FlexiNum._(_value - other._value);
-      } else if (other._value is Decimal) {
-        return FlexiNum._(_value - other._value.toDouble());
-      }
-    } else if (_value is Decimal) {
-      if (other._value is Decimal) {
-        return FlexiNum._(_value - other._value);
-      } else if (other._value is num) {
-        return FlexiNum._(_value - other._value.toDecimal());
-      }
+    final left = _value;
+    final right = other._value;
+    if (left is num) {
+      if (right is num) return FlexiNum._(left - right);
+      if (right is Decimal) return FlexiNum._(left - right.toDouble());
+    } else if (left is Decimal) {
+      if (right is Decimal) return FlexiNum._(left - right);
+      if (right is num) return FlexiNum._(left - right.toDecimal());
     }
     throw const FlexiNumException('FlexiNum operator - Type not match!');
   }
 
   FlexiNum operator *(FlexiNum other) {
-    if (_value is num) {
-      if (other._value is num) {
-        return FlexiNum._(_value * other._value);
-      } else if (other._value is Decimal) {
-        return FlexiNum._(_value * other._value.toDouble());
-      }
-    } else if (_value is Decimal) {
-      if (other._value is Decimal) {
-        return FlexiNum._(_value * other._value);
-      } else if (other._value is num) {
-        return FlexiNum._(_value * other._value.toDecimal());
-      }
+    final left = _value;
+    final right = other._value;
+    if (left is num) {
+      if (right is num) return FlexiNum._(left * right);
+      if (right is Decimal) return FlexiNum._(left * right.toDouble());
+    } else if (left is Decimal) {
+      if (right is Decimal) return FlexiNum._(left * right);
+      if (right is num) return FlexiNum._(left * right.toDecimal());
     }
     throw const FlexiNumException('FlexiNum operator * Type not match!');
   }
 
   FlexiNum operator /(FlexiNum other) {
-    if (_value is num) {
-      if (other._value is num) {
-        return FlexiNum._(_value / other._value);
-      } else if (other._value is Decimal) {
-        return FlexiNum._(_value / other._value.toDouble());
-      }
-    } else if (_value is Decimal) {
-      if (other._value is Decimal) {
-        return FlexiNum._((_value / other._value).toDecimal(
+    final left = _value;
+    final right = other._value;
+    if (left is num) {
+      if (right is num) return FlexiNum._(left / right);
+      if (right is Decimal) return FlexiNum._(left / right.toDouble());
+    } else if (left is Decimal) {
+      if (right is Decimal) {
+        return FlexiNum._((left / right).toDecimal(
           scaleOnInfinitePrecision: FlexiFormatter.scaleOnInfinitePrecision,
         ));
-      } else if (other._value is num) {
-        return FlexiNum._((_value / other._value.toDecimal()).toDecimal(
+      } else if (right is num) {
+        return FlexiNum._((left / right.toDecimal()).toDecimal(
           scaleOnInfinitePrecision: FlexiFormatter.scaleOnInfinitePrecision,
         ));
       }
@@ -192,90 +179,70 @@ extension type FlexiNum._(Object _value) {
   }
 
   FlexiNum operator %(FlexiNum other) {
-    if (_value is num) {
-      if (other._value is num) {
-        return FlexiNum._(_value % other._value);
-      } else if (other._value is Decimal) {
-        return FlexiNum._(_value % other._value.toDouble());
-      }
-    } else if (_value is Decimal) {
-      if (other._value is Decimal) {
-        return FlexiNum._(_value % other._value);
-      } else if (other._value is num) {
-        return FlexiNum._(_value % other._value.toDecimal());
-      }
+    final left = _value;
+    final right = other._value;
+    if (left is num) {
+      if (right is num) return FlexiNum._(left % right);
+      if (right is Decimal) return FlexiNum._(left % right.toDouble());
+    } else if (left is Decimal) {
+      if (right is Decimal) return FlexiNum._(left % right);
+      if (right is num) return FlexiNum._(left % right.toDecimal());
     }
     throw const FlexiNumException('FlexiNum operator % Type not match!');
   }
 
   /// Whether this number is numerically smaller than [other].
   bool operator <(FlexiNum other) {
-    if (_value is num) {
-      if (other._value is num) {
-        return _value < other._value;
-      } else if (other._value is Decimal) {
-        return _value < other._value.toDouble();
-      }
-    } else if (_value is Decimal) {
-      if (other._value is Decimal) {
-        return _value < other._value;
-      } else if (other._value is num) {
-        return _value < other._value.toDecimal();
-      }
+    final left = _value;
+    final right = other._value;
+    if (left is num) {
+      if (right is num) return left < right;
+      if (right is Decimal) return left < right.toDouble();
+    } else if (left is Decimal) {
+      if (right is Decimal) return left < right;
+      if (right is num) return left < right.toDecimal();
     }
     throw const FlexiNumException('FlexiNum operator < Type not match!');
   }
 
   /// Whether this number is numerically smaller than or equal to [other].
   bool operator <=(FlexiNum other) {
-    if (_value is num) {
-      if (other._value is num) {
-        return _value <= other._value;
-      } else if (other._value is Decimal) {
-        return _value <= other._value.toDouble();
-      }
-    } else if (_value is Decimal) {
-      if (other._value is Decimal) {
-        return _value <= other._value;
-      } else if (other._value is num) {
-        return _value <= other._value.toDecimal();
-      }
+    final left = _value;
+    final right = other._value;
+    if (left is num) {
+      if (right is num) return left <= right;
+      if (right is Decimal) return left <= right.toDouble();
+    } else if (left is Decimal) {
+      if (right is Decimal) return left <= right;
+      if (right is num) return left <= right.toDecimal();
     }
     throw const FlexiNumException('FlexiNum operator <= Type not match!');
   }
 
   /// Whether this number is numerically greater than [other].
   bool operator >(FlexiNum other) {
-    if (_value is num) {
-      if (other._value is num) {
-        return _value > other._value;
-      } else if (other._value is Decimal) {
-        return _value > other._value.toDouble();
-      }
-    } else if (_value is Decimal) {
-      if (other._value is Decimal) {
-        return _value > other._value;
-      } else if (other._value is num) {
-        return _value > other._value.toDecimal();
-      }
+    final left = _value;
+    final right = other._value;
+    if (left is num) {
+      if (right is num) return left > right;
+      if (right is Decimal) return left > right.toDouble();
+    } else if (left is Decimal) {
+      if (right is Decimal) return left > right;
+      if (right is num) return left > right.toDecimal();
     }
     throw const FlexiNumException('FlexiNum operator > Type not match!');
   }
 
   /// Whether this number is numerically greater than or equal to [other].
   bool operator >=(FlexiNum other) {
-    if (_value is num) {
-      if (other._value is num) {
-        return _value >= other._value;
-      } else if (other._value is Decimal) {
-        return _value >= other._value.toDouble();
-      }
-    } else if (_value is Decimal) {
-      if (other._value is Decimal) {
-        return _value >= other._value;
-      } else if (other._value is num) {
-        return _value >= other._value.toDecimal();
-      }
+    final left = _value;
+    final right = other._value;
+    if (left is num) {
+      if (right is num) return left >= right;
+      if (right is Decimal) return left >= right.toDouble();
+    } else if (left is Decimal) {
+      if (right is Decimal) return left >= right;
+      if (right is num) return left >= right.toDecimal();
     }
     throw const FlexiNumException('FlexiNum operator >= Type not match!');
   }

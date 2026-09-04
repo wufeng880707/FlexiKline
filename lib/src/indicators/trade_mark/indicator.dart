@@ -355,57 +355,7 @@ class TradeMarkPaintObject<T extends TradeMarkIndicator> extends ExternalPaintOb
     Offset? offset,
     Rect? tipsRect,
   }) {
-    model ??= offsetToCandle(offset);
-    if (model == null || !indicator.calcParam.show) return null;
-
-    final groupedMarks = getBusinessData<Map<int, CandleTradeMarks>>(
-      tradeMarkIndicatorKey,
-    );
-    if (groupedMarks == null) return null;
-
-    final marks = groupedMarks[model.ts];
-    if (marks == null || marks.isEmpty) return null;
-
-    final tips = <String>[];
-    final param = indicator.calcParam;
-
-    if (marks.hasBuy) {
-      final buy = marks.buyMark!;
-      String tipText = '买入: ${formatNumber(buy.price.toDecimal(), precision: klineData.precision)}';
-      if (param.showQuantity) {
-        tipText += ' 数量: ${formatNumber(buy.volume.toDecimal(), precision: 4)}';
-      }
-      if (buy.count > 1) {
-        tipText += ' (${buy.count}次)';
-      }
-      tips.add(tipText);
-    }
-
-    if (marks.hasSell) {
-      final sell = marks.sellMark!;
-      String tipText = '卖出: ${formatNumber(sell.price.toDecimal(), precision: klineData.precision)}';
-      if (param.showQuantity) {
-        tipText += ' 数量: ${formatNumber(sell.volume.toDecimal(), precision: 4)}';
-      }
-      if (sell.count > 1) {
-        tipText += ' (${sell.count}次)';
-      }
-      tips.add(tipText);
-    }
-
-    if (tips.isEmpty) return null;
-
-    tipsRect ??= drawableRect;
-    final text = tips.join('   ');
-    return canvas.drawText(
-      offset: tipsRect.topLeft,
-      text: text,
-      style: TextStyle(color: theme.textColor, fontSize: 12),
-      drawDirection: DrawDirection.ltr,
-      drawableRect: tipsRect,
-      textAlign: TextAlign.left,
-      maxLines: tips.length,
-    );
+    return null;
   }
 
   bool hitTest(Offset position) => false;

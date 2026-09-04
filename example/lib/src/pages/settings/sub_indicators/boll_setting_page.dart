@@ -64,7 +64,6 @@ class _SubBOLLSettingPageState
         _currentParam = const BOLLParam();
       }
     } catch (e) {
-      debugPrint('获取BOLL配置失败: $e');
       _currentParam = const BOLLParam();
       _enabled = false;
     }
@@ -342,9 +341,7 @@ class _SubBOLLSettingPageState
         await controller.saveAndSetSubIndicator(newIndicator,
             enabled: _enabled);
       }
-    } catch (e) {
-      debugPrint('保存BOLL设置失败: $e');
-    }
+    } catch (_) {}
   }
 
   @override

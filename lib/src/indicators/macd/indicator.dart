@@ -117,15 +117,15 @@ class MACDPaintObject<T extends MACDIndicator> extends ComputedPaintObject<T>
     final list = klineData.list;
     final len = list.length;
     if (!indicator.calcParam.isValid(len)) return;
-    int start = klineData.start;
-    int end = (klineData.end + 1).clamp(start, len); // 多绘制一根蜡烛
+    final int start = klineData.start;
+    final int end = (klineData.end + 1).clamp(start, len); // 多绘制一根蜡烛
 
     // 📊 根据配置决定是否收集线条点位
     final List<Offset> difPoints = [];
     final List<Offset> deaPoints = [];
     final param = indicator.calcParam;
 
-    double zeroDy = valueToDy(FlexiNum.zero);
+    final double zeroDy = valueToDy(FlexiNum.zero);
     final offset = startCandleDx - candleWidthHalf;
     final candleHalf = candleWidthHalf - candleSpacing;
 

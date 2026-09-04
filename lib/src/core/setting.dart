@@ -72,6 +72,27 @@ mixin SettingBinding on KlineBindingBase {
     _subIndicatorHeightsNotifier.value = getSubIndicatorHeights().toList(growable: false);
   }
 
+  List<double> _subPaneTops = const [];
+  bool _subPaneTopsDirty = true;
+
+  void _markSubPaneLayoutChanged() {
+    _subPaneTopsDirty = true;
+  }
+
+  List<double> _ensureSubPaneTops() {
+    if (!_subPaneTopsDirty) return _subPaneTops;
+
+    final tops = <double>[];
+    double top = 0;
+    for (final object in subPaintObjects) {
+      tops.add(top);
+      top += object.height;
+    }
+    _subPaneTops = List.unmodifiable(tops);
+    _subPaneTopsDirty = false;
+    return _subPaneTops;
+  }
+
   /// 图表画布区域变化 listenable。
   late final FlexiStateNotifier<Rect> _canvasRectNotifier;
   ValueListenable<Rect> get canvasRectListenable {
@@ -216,12 +237,19 @@ mixin SettingBinding on KlineBindingBase {
 
   /// 通知画布变化并触发相关图层重绘。
   void _notifyCanvasSizeChanged({bool force = false}) {
+    _markSubPaneLayoutChanged();
     _syncMainSizeToConfig();
-    _canvasRectNotifier.value = canvasRect;
-    if (force) _canvasRectNotifier.notifyListeners();
+    final nextCanvasRect = canvasRect;
+    final canvasChanged = _canvasRectNotifier.value != nextCanvasRect;
+    if (canvasChanged) {
+      _canvasRectNotifier.value = nextCanvasRect;
+    } else if (force && !isFixedLayoutMode) {
+      _canvasRectNotifier.notifyListeners();
+    }
     markRepaintChart(reset: force);
     markRepaintCross();
     markRepaintGrid();
+    markRepaintBusinessOverlayGeometry();
   }
 
   /// 副区指标变化后的统一同步入口。
@@ -445,6 +473,7 @@ mixin SettingBinding on KlineBindingBase {
   int get maxCandleCount => (mainChartWidth / candleActualWidth).ceil();
 
   /// PaintObject 已创建且 Controller 处于 mounted。
+  @override
   bool get isMounted => _paintObjectManager.isInitialized && _lifecycleNotifier.value.isMounted;
 
   /// 主区已注册指标 key；默认过滤 External 业务指标，[includeExternal]=true 则全返回。
@@ -477,14 +506,9 @@ mixin SettingBinding on KlineBindingBase {
 
   @override
   double calculatePaneTop(int paneIndex) {
-    double top = 0;
-    final list = subPaintObjects.toList(growable: false);
-    if (paneIndex >= 0 && paneIndex < list.length) {
-      for (int i = 0; i < paneIndex; i++) {
-        top += list[i].height;
-      }
-    }
-    return top;
+    final tops = _ensureSubPaneTops();
+    if (paneIndex < 0 || paneIndex >= tops.length) return 0;
+    return tops[paneIndex];
   }
 
   // Indicator 操作
@@ -529,20 +553,20 @@ mixin SettingBinding on KlineBindingBase {
       newSubIndicators: newSubIndicators,
       context: this,
     );
-    final capacityGrew = computedDataCapacity > oldComputedDataCapacity;
+    final capacityChanged = computedDataCapacity != oldComputedDataCapacity;
     var invalidatedAll = false;
-    if (capacityGrew) {
+    if (capacityChanged) {
       syncComputedSlotCapacity();
       invalidatedAll = true;
     } else if (indicatorChanges.slotLayoutChanged) {
       evictInactiveKlineDataCache();
-      _pipeline.invalidateAll();
+      _pipelineHost.invalidateAll();
       invalidatedAll = true;
     }
     if (!invalidatedAll && indicatorChanges.recompute.isNotEmpty) {
       for (final key in indicatorChanges.recompute) {
         final calculator = _paintObjectManager.getCalculator(key);
-        if (calculator != null) _pipeline.recompute(calculator);
+        if (calculator != null) _pipelineHost.recompute(calculator);
       }
       evictInactiveKlineDataCache();
     }
@@ -576,7 +600,7 @@ mixin SettingBinding on KlineBindingBase {
       final calculator = _paintObjectManager.getCalculator(key);
       if (calculator != null) {
         evictInactiveKlineDataCache();
-        _pipeline.recompute(calculator);
+        _pipelineHost.recompute(calculator);
       }
     }
     markRepaintChart(reset: true);
@@ -610,7 +634,7 @@ mixin SettingBinding on KlineBindingBase {
       final calculator = _paintObjectManager.getCalculator(key);
       if (calculator != null) {
         evictInactiveKlineDataCache();
-        _pipeline.recompute(calculator);
+        _pipelineHost.recompute(calculator);
       }
     }
     _onSubIndicatorsChanged();
@@ -695,9 +719,11 @@ mixin SettingBinding on KlineBindingBase {
   @override
   SettingConfig get settingConfig => flexiKlineConfig.setting;
   set settingConfig(SettingConfig config) {
+    if (_isSameConfig(flexiKlineConfig.setting, config, (value) => value.toJson())) return;
     flexiKlineConfig.setting = config;
     markRepaintChart();
     markRepaintCross();
+    markRepaintBusinessOverlayGeometry();
   }
 
   void updateSettingConfig(FlexiUpdater<SettingConfig> builder) {
@@ -708,6 +734,7 @@ mixin SettingBinding on KlineBindingBase {
   @override
   GestureConfig get gestureConfig => flexiKlineConfig.gesture;
   set gestureConfig(GestureConfig config) {
+    if (_isSameConfig(flexiKlineConfig.gesture, config, (value) => value.toJson())) return;
     flexiKlineConfig.gesture = config;
     markRepaintChart();
     markRepaintCross();
@@ -721,6 +748,7 @@ mixin SettingBinding on KlineBindingBase {
   @override
   GridConfig get gridConfig => flexiKlineConfig.grid;
   set gridConfig(GridConfig config) {
+    if (_isSameConfig(flexiKlineConfig.grid, config, (value) => value.toJson())) return;
     flexiKlineConfig.grid = config;
     markRepaintChart();
     markRepaintCross();
@@ -735,6 +763,7 @@ mixin SettingBinding on KlineBindingBase {
   @override
   CrossConfig get crossConfig => flexiKlineConfig.cross;
   set crossConfig(CrossConfig config) {
+    if (_isSameConfig(flexiKlineConfig.cross, config, (value) => value.toJson())) return;
     flexiKlineConfig.cross = config;
     markRepaintChart();
     markRepaintCross();
@@ -748,6 +777,7 @@ mixin SettingBinding on KlineBindingBase {
   @override
   DrawConfig get drawConfig => flexiKlineConfig.draw;
   set drawConfig(DrawConfig config) {
+    if (_isSameConfig(flexiKlineConfig.draw, config, (value) => value.toJson())) return;
     flexiKlineConfig.draw = config;
     markRepaintChart();
     markRepaintDraw();
@@ -766,4 +796,33 @@ mixin SettingBinding on KlineBindingBase {
   T getTimeIndicator<T extends TimeBaseIndicator>() {
     return timePaintObject.indicator as T;
   }
+}
+
+bool _isSameConfig<T>(
+  T current,
+  T next,
+  Map<String, dynamic> Function(T value) toJson,
+) {
+  return identical(current, next) || _jsonEquals(toJson(current), toJson(next));
+}
+
+bool _jsonEquals(Object? current, Object? next) {
+  if (identical(current, next)) return true;
+  if (current is Map && next is Map) {
+    if (current.length != next.length) return false;
+    for (final key in current.keys) {
+      if (!next.containsKey(key) || !_jsonEquals(current[key], next[key])) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (current is List && next is List) {
+    if (current.length != next.length) return false;
+    for (var i = 0; i < current.length; i++) {
+      if (!_jsonEquals(current[i], next[i])) return false;
+    }
+    return true;
+  }
+  return current == next;
 }

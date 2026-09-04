@@ -16,6 +16,7 @@ import 'package:flutter/painting.dart';
 
 import '../framework/business_overlay/business_overlay.dart';
 import '../model/export.dart';
+import 'business_overlay_rendering.dart';
 
 /// 持仓方向
 enum PositionSide { long, short }
@@ -341,31 +342,17 @@ class PositionOverlay extends BusinessOverlayObject {
 
   // ---- Private ----
 
-  void _drawDashedLine(
-    Canvas canvas,
-    double startX,
-    double endX,
-    double dy,
-    Color color,
-    double width,
-  ) {
-    final path = Path();
-    double dx = startX;
-    bool draw = true;
-    while (dx < endX) {
-      if (draw) {
-        path.moveTo(dx, dy);
-        path.lineTo((dx + dashWidth).clamp(startX, endX), dy);
-      }
-      dx += draw ? dashWidth : dashSpace;
-      draw = !draw;
-    }
-    canvas.drawPath(
-        path,
-        Paint()
-          ..color = color
-          ..strokeWidth = width
-          ..style = PaintingStyle.stroke);
+  void _drawDashedLine(Canvas canvas, double startX, double endX, double dy, Color color, double width) {
+    drawBusinessOverlayDashedLine(
+      canvas,
+      startX: startX,
+      endX: endX,
+      dy: dy,
+      color: color,
+      width: width,
+      dashWidth: dashWidth,
+      dashSpace: dashSpace,
+    );
   }
 
   void _drawZone(Canvas canvas, BusinessOverlayPaintContext ctx, double fromDy, double toDy, Color color) {
@@ -441,40 +428,16 @@ class PositionOverlay extends BusinessOverlayObject {
   }
 
   void _drawDragHandle(Canvas canvas, Offset center, Color color) {
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-          Rect.fromCenter(center: center, width: handleSize, height: handleSize), const Radius.circular(3)),
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.fill,
-    );
-    final linePaint = Paint()
-      ..color = const Color(0xFFFFFFFF)
-      ..strokeWidth = 1.2
-      ..style = PaintingStyle.stroke;
-    for (int i = -1; i <= 1; i++) {
-      final y = center.dy + i * 3.5;
-      canvas.drawLine(Offset(center.dx - 4, y), Offset(center.dx + 4, y), linePaint);
-    }
+    drawBusinessOverlayDragHandle(canvas, center: center, color: color, size: handleSize);
   }
 
   void _drawCloseButton(Canvas canvas, BusinessOverlayPaintContext ctx, double dy) {
-    final btnRect = _getCloseBtnRect(ctx, dy);
-    final center = btnRect.center;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(btnRect, const Radius.circular(3)),
-      Paint()
-        ..color = entryColor.withValues(alpha: 0.3)
-        ..style = PaintingStyle.fill,
+    drawBusinessOverlayCloseButton(
+      canvas,
+      rect: _getCloseBtnRect(ctx, dy),
+      fillColor: entryColor.withValues(alpha: 0.3),
+      iconColor: entryColor,
     );
-    final xPaint = Paint()
-      ..color = entryColor
-      ..strokeWidth = 1.5
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-    const d = 4.0;
-    canvas.drawLine(Offset(center.dx - d, center.dy - d), Offset(center.dx + d, center.dy + d), xPaint);
-    canvas.drawLine(Offset(center.dx + d, center.dy - d), Offset(center.dx - d, center.dy + d), xPaint);
   }
 
   void _drawTpSlButton(Canvas canvas, BusinessOverlayPaintContext ctx, double dy) {
@@ -505,8 +468,7 @@ class PositionOverlay extends BusinessOverlayObject {
   }
 
   Rect _getCloseBtnRect(BusinessOverlayPaintContext ctx, double dy) {
-    final right = ctx.chartRect.right - 8;
-    return Rect.fromCenter(center: Offset(right - closeBtnSize / 2, dy), width: closeBtnSize, height: closeBtnSize);
+    return businessOverlayRightButtonRect(ctx.chartRect, dy: dy, size: closeBtnSize);
   }
 
   Rect _getTpSlBtnRect(BusinessOverlayPaintContext ctx, double dy) {

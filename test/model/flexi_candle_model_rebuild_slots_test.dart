@@ -55,19 +55,15 @@ void main() {
     /// **M9: rebuildSlots 数据保留**
     ///
     /// 对于任意 FlexiCandleModel 实例和任意 newCount：
-    /// - 如果 slots.length >= newCount，rebuildSlots 应返回自身（引用相等）
-    /// - 如果 slots.length < newCount，rebuildSlots 应返回新实例，新实例的 slots.length 等于 newCount，
-    ///   且前 slots.length 个元素与原实例相同，其余为 null
-    test('returns self when slots.length >= newCount', () {
+    /// - 如果 slots.length == newCount，rebuildSlots 应返回自身（引用相等）
+    /// - 如果 slots.length != newCount，rebuildSlots 应返回新实例，新实例的 slots.length 等于 newCount，
+    ///   且两者重叠范围内的元素与原实例相同，其余为 null
+    test('returns self when slots.length == newCount', () {
       final candle = MockCandle(timestamp: 1000);
       final model = FlexiCandleModel.init(candle: candle, count: 5, mode: ComputeMode.fast);
 
-      // 当 newCount <= 当前 slots.length 时，应返回自身
-      final result1 = model.rebuildSlots(5);
-      expect(identical(result1, model), true, reason: 'Should return self when newCount == slots.length');
-
-      final result2 = model.rebuildSlots(3);
-      expect(identical(result2, model), true, reason: 'Should return self when newCount < slots.length');
+      final result = model.rebuildSlots(5);
+      expect(identical(result, model), true, reason: 'Should return self when newCount == slots.length');
     });
 
     test('creates new instance with expanded slots when slots.length < newCount', () {
@@ -99,6 +95,23 @@ void main() {
 
       // 原实例的 slots.length 应保持不变
       expect(model.slotCount, 3, reason: 'Original instance should not be modified');
+    });
+
+    test('creates new instance with shrunk slots when slots.length > newCount', () {
+      final candle = MockCandle(timestamp: 1000);
+      final model = FlexiCandleModel.init(candle: candle, count: 5, mode: ComputeMode.fast);
+
+      model[0] = 'data0';
+      model[1] = 'data1';
+      model[2] = 'data2';
+
+      final result = model.rebuildSlots(3);
+
+      expect(identical(result, model), false, reason: 'Should return new instance when newCount < slots.length');
+      expect(result.slotCount, 3, reason: 'New instance should have slots.length == 3');
+      expect(result[0], 'data0', reason: 'First element should be preserved');
+      expect(result[1], 'data1', reason: 'Second element should be preserved');
+      expect(result[2], 'data2', reason: 'Third element should be preserved');
     });
 
     test('preserves all slot data types during rebuild', () {

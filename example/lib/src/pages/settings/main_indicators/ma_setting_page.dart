@@ -114,7 +114,6 @@ class _MASettingPageState extends BaseIndicatorSettingPageState<MASettingPage> {
         _currentParam = _defaultParam;
       }
     } catch (e) {
-      debugPrint('获取MA配置失败: $e');
       _currentParam = _defaultParam;
       _enabled = false;
     }
@@ -387,11 +386,8 @@ class _MASettingPageState extends BaseIndicatorSettingPageState<MASettingPage> {
         );
         await controller.saveAndSetMainIndicator(newIndicator,
             enabled: _enabled);
-        debugPrint('MA指标参数已更新');
       }
-    } catch (e) {
-      debugPrint('保存MA设置失败: $e');
-    }
+    } catch (_) {}
   }
 
   @override

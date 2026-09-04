@@ -17,28 +17,33 @@ part of 'rsi.dart';
 @visibleForTesting
 extension on FlexiCandleModel {
   List<double?>? getRsiList(int dataIndex, [int? paramLen]) {
-    List<double?>? list = getList<double>(dataIndex);
-    if (list == null && paramLen != null && paramLen > 0) {
-      list = List.filled(paramLen, null, growable: false);
-      setList(dataIndex, list);
-    } else if (list != null && paramLen != null && list.length < paramLen) {
-      // 布局扩展（新增锚点槽位）：保留已有 rsi 值，扩容到新长度。
-      final grown = List<double?>.filled(paramLen, null, growable: false);
-      for (int i = 0; i < list.length; i++) {
-        grown[i] = list[i];
-      }
-      setList(dataIndex, grown);
-      list = grown;
-    }
-    return list;
+    return getTypedSlotList<double>(dataIndex, paramLen);
   }
 
-  bool isValidRsi(int dataIndex) => getRsiList(dataIndex)?.any((e) => e != null) ?? false;
+  bool isValidRsi(int dataIndex, [int? lineCount]) {
+    final list = getRsiList(dataIndex);
+    if (list == null) return false;
+    final count = lineCount == null ? list.length : math.min(lineCount, list.length);
+    for (int i = 0; i < count; i++) {
+      if (list[i] != null) return true;
+    }
+    return false;
+  }
 
-  MinMax? getRsiMinmax(int dataIndex) {
-    final rsiList = getRsiList(dataIndex);
-    if (rsiList == null) return null;
-    return MinMax.getMinMaxByList(rsiList.map((e) => e != null ? FlexiNum.fromNum(e) : null).toList());
+  MinMax? getRsiMinmax(int dataIndex, int lineCount) {
+    final list = getRsiList(dataIndex);
+    if (list == null) return null;
+
+    MinMax? minmax;
+    final count = math.min(lineCount, list.length);
+    for (int i = 0; i < count; i++) {
+      final value = list[i];
+      if (value == null) continue;
+      final flexiValue = FlexiNum.fromNum(value);
+      minmax ??= MinMax(max: flexiValue, min: flexiValue);
+      minmax.updateMinMaxBy(flexiValue);
+    }
+    return minmax;
   }
 }
 
@@ -167,9 +172,7 @@ mixin RsiDataMixin<T extends RSIIndicator> on IndicatorCalculationScope<T> {
           avgLoss = (avgLoss.mulNum(count - 1) + loss).divNum(count);
         }
 
-        final rsi = avgLoss == FlexiNum.zero
-            ? 0.0
-            : 100 - (100 / (1 + avgGain.div(avgLoss).toDouble()));
+        final rsi = avgLoss == FlexiNum.zero ? 0.0 : 100 - (100 / (1 + avgGain.div(avgLoss).toDouble()));
         m.getRsiList(dataIndex, paramLen * 4)![paramIndex] = rsi;
         m.setRsiAnchors(
           dataIndex,
@@ -235,23 +238,25 @@ mixin RsiDataMixin<T extends RSIIndicator> on IndicatorCalculationScope<T> {
   }) {
     start ??= klineData.start;
     end ??= klineData.end;
-    if (param.enabledLines.isEmpty || !klineData.checkStartAndEnd(start, end)) return null;
+    final enabledLines = param.enabledLines;
+    if (enabledLines.isEmpty || !klineData.checkStartAndEnd(start, end)) return null;
     final len = klineData.list.length;
 
-    int? minPeriod = param.minPeriod;
+    final int? minPeriod = param.minPeriod;
     if (minPeriod == null || len < minPeriod) return null; // 数据不足，直接返回
     end = math.min(len - minPeriod - 1, end - 1);
     if (end < start) return null; // 区间非法，直接返回
 
-    if (!klineData.list[end].isValidRsi(dataIndex)) {
+    final lineCount = enabledLines.length;
+    if (!klineData.list[end].isValidRsi(dataIndex, lineCount)) {
       calcuAndCacheRsi(param, start: 0, end: len);
     }
 
     MinMax? minmax;
     for (int i = end; i >= start; i--) {
       final m = klineData.list[i];
-      minmax ??= m.getRsiMinmax(dataIndex);
-      minmax?.updateMinMax(m.getRsiMinmax(dataIndex));
+      minmax ??= m.getRsiMinmax(dataIndex, lineCount);
+      minmax?.updateMinMax(m.getRsiMinmax(dataIndex, lineCount));
     }
 
     // 如果启用参考线，需要考虑参考线的范围

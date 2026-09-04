@@ -16,7 +16,7 @@ part of 'sar.dart';
 
 @visibleForTesting
 extension CandleSarExt on FlexiCandleModel {
-  List<FlexiNum?>? sarList(int dataIndex) => getList<FlexiNum>(dataIndex);
+  List<FlexiNum?>? sarList(int dataIndex) => getTypedSlotList<FlexiNum>(dataIndex);
 
   FlexiNum? sarValue(int dataIndex) {
     final list = sarList(dataIndex);
@@ -65,7 +65,7 @@ extension CandleSarExt on FlexiCandleModel {
 
   bool isValidSarData(int dataIndex) => sarValue(dataIndex) != null && sarFlag(dataIndex) != null;
 
-  void cleanSar(int dataIndex) => clean(dataIndex);
+  void cleanSar(int dataIndex) => cleanTypedSlot(dataIndex);
 }
 
 mixin SarDataMixin<T extends SARIndicator> on IndicatorCalculationScope<T> {
@@ -254,7 +254,7 @@ mixin SarDataMixin<T extends SARIndicator> on IndicatorCalculationScope<T> {
       return null;
     }
 
-    int endIndex = end - 1;
+    final int endIndex = end - 1;
     if (end < start) return null;
     if (!klineData.list[endIndex].isValidSarData(dataIndex)) {
       calcuAndCacheSar(param, start: 0, end: klineData.list.length);

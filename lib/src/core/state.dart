@@ -32,7 +32,14 @@ mixin StateBinding on KlineBindingBase, SettingBinding {
     super.init();
     logd('init state');
     _klineDataCache = FIFOHashMap(capacity: klineDataCacheCapacity);
-    _pipeline = _createPipeline(_klineData);
+    _pipelineHost = KlineDataPipelineHost(
+      manager: _paintObjectManager,
+      initialData: _klineData,
+      interval: calculationInterval,
+      loggerProvider: () => logger,
+      onCandlesMerged: _onCandlesMerged,
+      onComputed: _onComputed,
+    );
   }
 
   @override
@@ -43,7 +50,7 @@ mixin StateBinding on KlineBindingBase, SettingBinding {
 
   @override
   void dispose() {
-    _pipeline.dispose();
+    _pipelineHost.dispose();
     super.dispose();
     logd('dispose state');
     _klineSpecNotifier.dispose();
@@ -123,17 +130,6 @@ mixin StateBinding on KlineBindingBase, SettingBinding {
   /// 当前 K 线数据缓存 key。
   String get klineDataKey => klineData.key;
 
-  KlineDataPipeline _createPipeline(KlineData data) {
-    return KlineDataPipeline(
-      data,
-      _paintObjectManager,
-      interval: calculationInterval,
-      logger: logger,
-      onCandlesMerged: _onCandlesMerged,
-      onComputed: _onComputed,
-    );
-  }
-
   @override
   void evictInactiveKlineDataCache() {
     final retainedKey = klineDataKey;
@@ -159,7 +155,7 @@ mixin StateBinding on KlineBindingBase, SettingBinding {
     klineData.rebuildSlots(computedDataCapacity);
     // 其余缓存：指标声明已变，其 slot 值已陈旧，直接丢弃，下次切换重新加载。
     evictInactiveKlineDataCache();
-    _pipeline.invalidateAll();
+    _pipelineHost.invalidateAll();
   }
 
   /// 设置当前KlineData:
@@ -169,10 +165,8 @@ mixin StateBinding on KlineBindingBase, SettingBinding {
   /// 4. 取消Cross绘制(如果有)
   void _setKlineData(KlineData data, {bool resetPaintDxOffset = true}) {
     if (!identical(_klineData, data)) {
-      _pipeline.dispose();
       _klineData = data;
-      _pipeline = _createPipeline(data);
-      if (isMounted) _pipeline.start();
+      _pipelineHost.replaceData(data, start: isMounted);
     }
     _notifySpecChange();
     _notifyLoadingState();
@@ -460,19 +454,19 @@ mixin StateBinding on KlineBindingBase, SettingBinding {
   /// 完整替换[spec]对应的蜡烛数据.
   void replaceKlineData(KlineSpec spec, List<ICandleModel> list) {
     if (!_acceptKlineDataUpdate(spec, list)) return;
-    _pipeline.replace(list);
+    _pipelineHost.replace(list);
   }
 
   /// 更新[spec]对应的最新方向蜡烛数据.
   void updateLatestKlineData(KlineSpec spec, List<ICandleModel> list) {
     if (!_acceptKlineDataUpdate(spec, list)) return;
-    _pipeline.updateLatest(list);
+    _pipelineHost.updateLatest(list);
   }
 
   /// 追加[spec]对应的历史方向蜡烛数据.
   void appendHistoryKlineData(KlineSpec spec, List<ICandleModel> list) {
     if (!_acceptKlineDataUpdate(spec, list)) return;
-    _pipeline.appendHistory(list);
+    _pipelineHost.appendHistory(list);
   }
 
   bool _acceptKlineDataUpdate(KlineSpec spec, List<ICandleModel> list) {
@@ -511,6 +505,6 @@ mixin StateBinding on KlineBindingBase, SettingBinding {
   /// 启动流水线并处理挂载前暂存的数据.
   @override
   void flushPendingKlineData() {
-    _pipeline.start();
+    _pipelineHost.start();
   }
 }

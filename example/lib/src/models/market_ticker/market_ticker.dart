@@ -87,7 +87,8 @@ class MarketTicker with _$MarketTicker {
 
   static MarketTicker fromJson2(dynamic json) => _$MarketTickerFromJson(json);
 
-  factory MarketTicker.fromJson(Map<String, dynamic> json) => _$MarketTickerFromJson(json);
+  factory MarketTicker.fromJson(Map<String, dynamic> json) =>
+      _$MarketTickerFromJson(json);
 }
 
 extension MarketTickerExt on MarketTicker {

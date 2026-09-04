@@ -14,6 +14,8 @@
 
 library;
 
+import 'dart:collection';
+
 import 'package:flutter/foundation.dart';
 
 import '../extension/collections_ext.dart';
@@ -41,9 +43,7 @@ class KlineData extends BaseData with KlineSpecData, CandleListData, PaintDrawDa
   /// （extension type 值语义要求必须写回）。
   /// 当 [computedDataCapacity] 增加导致需要扩容时，由 StateBinding 调用此方法。
   void rebuildSlots(int newCount) {
-    for (int i = 0; i < _list.length; i++) {
-      _list[i] = _list[i].rebuildSlots(newCount);
-    }
+    bindSlotRows(newCount);
   }
 
   static final KlineData empty = KlineData(

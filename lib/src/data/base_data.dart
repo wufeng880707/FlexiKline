@@ -35,6 +35,8 @@ abstract class BaseData with FlexiLog {
   })  : _spec = spec,
         _loadingState = loadingState,
         _list = List.of(list) {
+    _bindSlotRows(_inferSlotCount(_list));
+    _readOnlyList = UnmodifiableListView(_list);
     this.logger = logger;
     initData();
   }
@@ -47,7 +49,7 @@ abstract class BaseData with FlexiLog {
   void dispose() {
     logd('dispose BASE');
     logger = null;
-    list.clear();
+    _list.clear();
     start = 0;
     end = 0;
   }
@@ -63,10 +65,55 @@ abstract class BaseData with FlexiLog {
   bool get invalid => spec.symbol.isEmpty;
 
   List<FlexiCandleModel> _list;
-  List<FlexiCandleModel> get list => _list;
+  late List<FlexiCandleModel> _readOnlyList;
+  CandleSlotStore _slotStore = CandleSlotStore();
+  List<FlexiCandleModel> get list => _readOnlyList;
   int get length => _list.length;
   bool get isEmpty => _list.isEmpty;
   bool get isNotEmpty => _list.isNotEmpty;
+
+  @protected
+  void replaceList(List<FlexiCandleModel> list, {int? slotCount}) {
+    _list = list;
+    _bindSlotRows(slotCount ?? _inferSlotCount(_list));
+    _readOnlyList = UnmodifiableListView(_list);
+  }
+
+  @protected
+  void bindSlotRows(int slotCount) {
+    _bindSlotRows(slotCount);
+    _readOnlyList = UnmodifiableListView(_list);
+  }
+
+  int _inferSlotCount(List<FlexiCandleModel> list) {
+    var count = 0;
+    for (final model in list) {
+      if (model.slotCount > count) count = model.slotCount;
+    }
+    return count;
+  }
+
+  void _bindSlotRows(int slotCount) {
+    if (_list.isEmpty) {
+      _slotStore = CandleSlotStore(capacity: slotCount);
+      return;
+    }
+
+    final previous = _list;
+    final nextStore = CandleSlotStore(rowCount: previous.length, capacity: slotCount);
+    for (int row = 0; row < previous.length; row++) {
+      final model = previous[row];
+      final copyCount = model.slotCount < slotCount ? model.slotCount : slotCount;
+      for (int slot = 0; slot < copyCount; slot++) {
+        final value = model[slot];
+        if (value != null) nextStore.setValueAt(row, slot, value);
+      }
+    }
+    _slotStore = nextStore;
+    for (int row = 0; row < _list.length; row++) {
+      _list[row] = _list[row].bindSlots(_slotStore.row(row));
+    }
+  }
 
   int _start = 0;
 

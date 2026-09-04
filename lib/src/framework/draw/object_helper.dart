@@ -374,6 +374,45 @@ mixin DrawObjectMixin on DrawStateObject {
 }
 
 extension DrawContextExt on DrawContext {
+  /// 将用户输入的绘图坐标约束到主图区域。
+  ///
+  /// 已保存的绘图点在回放时仍允许位于视口外，由 CustomPaint clip 裁剪；
+  /// 这里只处理触摸/鼠标输入，避免工具栏、价格轴、副图区的坐标被误写为主图价格。
+  Offset clampDrawOffset(Offset offset) {
+    if (!offset.isFinite) return mainRect.center;
+    return offset.clamp(mainRect);
+  }
+
+  /// 以对象整体 bounds 为单位约束拖动增量，避免逐点 clamp 导致图形变形。
+  Offset clampDrawObjectMoveDelta(Iterable<Point?> points, Offset delta) {
+    if (!delta.isFinite || delta == Offset.zero) return Offset.zero;
+
+    double? minDx, maxDx, minDy, maxDy;
+    for (final point in points) {
+      final offset = point?.offset;
+      if (offset == null || !offset.isFinite) continue;
+      final dx = offset.dx;
+      final dy = offset.dy;
+      minDx = minDx == null || dx < minDx ? dx : minDx;
+      maxDx = maxDx == null || dx > maxDx ? dx : maxDx;
+      minDy = minDy == null || dy < minDy ? dy : minDy;
+      maxDy = maxDy == null || dy > maxDy ? dy : maxDy;
+    }
+    if (minDx == null || maxDx == null || minDy == null || maxDy == null) {
+      return Offset.zero;
+    }
+
+    double clampDelta(double value, double min, double max) {
+      if (min > max) return 0;
+      return value.clamp(min, max).toDouble();
+    }
+
+    return Offset(
+      clampDelta(delta.dx, mainRect.left - minDx, mainRect.right - maxDx),
+      clampDelta(delta.dy, mainRect.top - minDy, mainRect.bottom - maxDy),
+    );
+  }
+
   /// 以当前蜡烛图绘制参数为基础, 将绘制参数[point]转换Offset坐标.
   Offset? calculateDrawPointOffset(Point point) {
     final dy = valueToDy(point.value);
@@ -387,22 +426,25 @@ extension DrawContextExt on DrawContext {
 
   /// 以当前蜡烛图绘制数据为基础, 将[object]的所有point的坐标更新为蜡烛数据坐标
   void updateDrawObjectPointsData(DrawObject object) {
+    var updated = false;
     for (final point in object.points) {
       if (point != null) {
-        updateDrawPointData(point);
+        updated = updateDrawPointData(point) || updated;
       }
     }
+    if (updated) object.invalidatePointsGeometryCache();
   }
 
   /// 以当前蜡烛图绘制数据为基础, 将[point]的坐标更新为蜡烛数据坐标
   bool updateDrawPointData(Point point) {
-    final offset = point.offset;
+    final offset = clampDrawOffset(point.offset);
     final ts = dxToTimestamp(offset.dx);
     if (ts == null) return false;
 
     final value = dyToValue(offset.dy);
     if (value == null) return false;
 
+    point._offset = offset;
     point.ts = ts;
     point.value = value;
     return true;
@@ -410,12 +452,16 @@ extension DrawContextExt on DrawContext {
 
   /// 将[offset]吸附到蜡烛坐标上
   Offset magneticSnap(Offset offset) {
+    offset = clampDrawOffset(offset);
     if (drawMagnet.isNormal) return offset;
 
     double dx = offset.dx, dy = offset.dy;
     final index = dxToIndex(dx);
     if (index != null) {
-      dx = indexToDx(index)! - candleWidthHalf;
+      final indexDx = indexToDx(index);
+      if (indexDx != null) {
+        dx = indexDx - candleWidthHalf;
+      }
     }
     final value = dyToValue(dy);
     final candle = klineData.get(index);
@@ -461,7 +507,7 @@ extension DrawContextExt on DrawContext {
         if (result != null) dy = valueToDy(result) ?? dy;
       }
     }
-    return Offset(dx, dy);
+    return Offset(dx, dy).clamp(mainRect);
   }
 
   /// 检测[object]中所有point到所在蜡烛中心的距离是否相等.

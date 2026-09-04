@@ -17,25 +17,14 @@ part of 'vol_ma.dart';
 @visibleForTesting
 extension on FlexiCandleModel {
   List<FlexiNum?>? getVolMaList(int dataIndex, [int? paramLen]) {
-    List<FlexiNum?>? list = getList<FlexiNum>(dataIndex);
-    if (list == null && paramLen != null && paramLen > 0) {
-      list = getOrInitList<FlexiNum>(dataIndex, paramLen);
-    } else if (list != null && paramLen != null && list.length < paramLen) {
-      final newList = List<FlexiNum?>.filled(paramLen, null);
-      for (int i = 0; i < list.length; i++) {
-        newList[i] = list[i];
-      }
-      setList(dataIndex, newList);
-      list = newList;
-    }
-    return list;
+    return getTypedSlotList<FlexiNum>(dataIndex, paramLen);
   }
 
-  bool isValidVolMaList(int dataIndex) => getVolMaList(dataIndex)?.any((e) => e != null) ?? false;
+  bool isValidVolMaList(int dataIndex) => hasAnyTypedSlotValue<FlexiNum>(dataIndex);
 
-  MinMax? getVolMaListMinmax(int dataIndex) => MinMax.getMinMaxByList(getVolMaList(dataIndex));
+  MinMax? getVolMaListMinmax(int dataIndex) => typedSlotListMinmax<FlexiNum>(dataIndex, (value) => value);
 
-  void cleanVolMa(int dataIndex) => clean(dataIndex);
+  void cleanVolMa(int dataIndex) => cleanTypedSlot(dataIndex);
 }
 
 mixin VolmaDataMixin<T extends VolMaIndicator> on IndicatorCalculationScope<T> {
@@ -54,20 +43,8 @@ mixin VolmaDataMixin<T extends VolMaIndicator> on IndicatorCalculationScope<T> {
   FlexiNum? calcuVolMa(
     int index,
     int count,
-  ) {
-    if (klineData.isEmpty) return null;
-    int len = klineData.list.length;
-    if (count <= 0 || index < 0 || index + count > len) return null;
-
-    final m = klineData.list[index];
-
-    FlexiNum sum = m.vol;
-    for (int i = index + 1; i < index + count; i++) {
-      sum += klineData.list[i].vol;
-    }
-
-    return sum.divNum(count);
-  }
+  ) =>
+      calculateWindowAverage(klineData, index, count, (m) => m.vol);
 
   void _calculateVolMa(
     int count, {
@@ -76,28 +53,19 @@ mixin VolmaDataMixin<T extends VolMaIndicator> on IndicatorCalculationScope<T> {
     int? start,
     int? end,
   }) {
-    final len = klineData.list.length;
-    start ??= klineData.start;
-    end ??= klineData.end;
-    if (count > len || !klineData.checkStartAndEnd(start, end)) return;
-    logd('calculateVolMa [end:$end ~ start:$start] count:$count');
-
-    end = math.min(len - count, end - 1);
-
-    /// 初始值化[index]位置的MA值
-    var m = klineData.list[end];
-    FlexiNum sum = m.vol;
-    for (int i = end + 1; i < end + count; i++) {
-      sum += klineData.list[i].vol;
-    }
-
-    m.getVolMaList(dataIndex, paramLen)?[paramIndex] = sum.divNum(count);
-
-    for (int i = end - 1; i >= start; i--) {
-      m = klineData.list[i];
-      sum = sum - klineData.list[i + count].vol + m.vol;
-      m.getVolMaList(dataIndex, paramLen)?[paramIndex] = sum.divNum(count);
-    }
+    calculateRollingAverage(
+      klineData: klineData,
+      count: count,
+      paramIndex: paramIndex,
+      valueOf: (m) => m.vol,
+      write: (m, index, value) {
+        m.getVolMaList(dataIndex, paramLen)?[index] = value;
+      },
+      logTag: 'calculateVolMa',
+      log: logd,
+      start: start,
+      end: end,
+    );
   }
 
   void calcuAndCacheVolMa(
@@ -142,7 +110,7 @@ mixin VolmaDataMixin<T extends VolMaIndicator> on IndicatorCalculationScope<T> {
     }
     final len = klineData.list.length;
 
-    int? minPeriod = param.minPeriod;
+    final int? minPeriod = param.minPeriod;
     if (minPeriod == null || len < minPeriod) return null; // 数据不足，直接返回
     end = math.min(len - minPeriod, end - 1);
 
@@ -163,19 +131,11 @@ mixin VolmaDataMixin<T extends VolMaIndicator> on IndicatorCalculationScope<T> {
   MinMax? calculateVolMinmax({
     int? start,
     int? end,
-  }) {
-    start ??= klineData.start;
-    end ??= klineData.end;
-    if (!klineData.checkStartAndEnd(start, end)) return null;
-
-    var m = klineData.list[end - 1];
-    FlexiNum minVol = m.vol;
-    FlexiNum maxVol = m.vol;
-    for (int i = end - 2; i >= start; i--) {
-      m = klineData.list[i];
-      maxVol = m.vol > maxVol ? m.vol : maxVol;
-      minVol = m.vol < minVol ? m.vol : minVol;
-    }
-    return MinMax(max: maxVol, min: minVol);
-  }
+  }) =>
+      calculateValueMinmax(
+        klineData,
+        valueOf: (m) => m.vol,
+        start: start,
+        end: end,
+      );
 }

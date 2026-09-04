@@ -68,13 +68,13 @@ class AVLPaintObject<T extends AVLIndicator> extends ComputedPaintObject<T>
   MinMax? computeVisibleMinMax(int start, int end) {
     if (!klineData.canPaintChart) return null;
 
-    MinMax? avlMinmax = calcuAvlMinmax(
+    final MinMax? avlMinmax = calcuAvlMinmax(
       indicator.calcParam,
       start: start,
       end: end,
     );
     if (isInSub) {
-      MinMax? candleMinmax = klineData.calculateMinmax(start, end);
+      final MinMax? candleMinmax = klineData.calculateMinmax(start, end);
       if (candleMinmax != null) return candleMinmax..updateMinMax(avlMinmax);
       if (avlMinmax != null) return avlMinmax..updateMinMax(candleMinmax);
       return null;
@@ -136,8 +136,8 @@ class AVLPaintObject<T extends AVLIndicator> extends ComputedPaintObject<T>
     final list = klineData.list;
     final len = list.length;
     if (!indicator.calcParam.isValid(len)) return;
-    int start = klineData.start;
-    int end = (klineData.end + 1).clamp(start, len); // 多绘制一根蜡烛
+    final int start = klineData.start;
+    final int end = (klineData.end + 1).clamp(start, len); // 多绘制一根蜡烛
 
     final appearance = indicator.calcParam.appearance;
     final List<Offset> points = [];

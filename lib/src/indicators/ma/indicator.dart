@@ -45,8 +45,27 @@ class _MACalculator extends ComputedIndicatorCalculator<MAIndicator> with MaData
   _MACalculator(super.indicator, super.dataIndex);
 }
 
-class MAPaintObject<T extends MAIndicator> extends ComputedPaintObject<T> with MaDataMixin<T> {
+class MAPaintObject<T extends MAIndicator> extends ComputedPaintObject<T>
+    with MaDataMixin<T>, MultiPeriodLinePainter<T, MALineConfig> {
   MAPaintObject();
+
+  @override
+  Iterable<MALineConfig> get lineConfigs => indicator.calcParam.enabledLines;
+
+  @override
+  int periodOf(MALineConfig line) => line.period;
+
+  @override
+  Color colorOf(MALineConfig line) => line.color;
+
+  @override
+  double widthOf(MALineConfig line) => line.width;
+
+  @override
+  double get pointRadius => indicator.calcParam.display.pointRadius;
+
+  @override
+  FlexiNum? valueOf(FlexiCandleModel model, int lineIndex) => model.getMaList(dataIndex)?.getItem(lineIndex);
 
   @override
   MinMax? computeVisibleMinMax(int start, int end) {
@@ -71,51 +90,7 @@ class MAPaintObject<T extends MAIndicator> extends ComputedPaintObject<T> with M
 
   /// 绘制MA指标线
   void paintMALine(Canvas canvas, Size size) {
-    if (!klineData.canPaintChart) return;
-    final enabledLines = indicator.calcParam.enabledLines;
-    if (enabledLines.isEmpty) return;
-    final list = klineData.list;
-    int start = klineData.start;
-    int end = (klineData.end + 1).clamp(start, list.length); // 多绘制一根蜡烛
-
-    final offset = startCandleDx - candleWidthHalf;
-    for (int j = 0; j < enabledLines.length; j++) {
-      final lineConfig = enabledLines[j];
-      if (lineConfig.period <= 0) continue; // 跳过无效周期
-      FlexiNum? val;
-      final List<Offset> points = [];
-      for (int i = start; i < end; i++) {
-        val = list[i].getMaList(dataIndex)?.getItem(j);
-        if (val == null) continue;
-        final point = Offset(
-          offset - (i - start) * candleActualWidth,
-          valueToDy(val, correct: false),
-        );
-        points.add(point);
-
-        // 📍 绘制节点（如果配置了 pointRadius > 0）
-        if (indicator.calcParam.display.pointRadius > 0) {
-          canvas.drawCircle(
-            point,
-            indicator.calcParam.display.pointRadius,
-            Paint()
-              ..color = lineConfig.color
-              ..style = PaintingStyle.fill,
-          );
-        }
-      }
-
-      // 📈 绘制线条
-      if (points.isNotEmpty) {
-        canvas.drawPath(
-          Path()..addPolygon(points, false),
-          Paint()
-            ..color = lineConfig.color
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = lineConfig.width,
-        );
-      }
-    }
+    paintMultiPeriodLines(canvas);
   }
 
   /// MA 绘制tips区域

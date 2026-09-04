@@ -17,29 +17,18 @@ part of 'ma.dart';
 @visibleForTesting
 extension on FlexiCandleModel {
   List<FlexiNum?>? getMaList(int dataIndex, [int? paramLen]) {
-    List<FlexiNum?>? list = getList<FlexiNum>(dataIndex);
-    if (list == null && paramLen != null && paramLen > 0) {
-      list = getOrInitList<FlexiNum>(dataIndex, paramLen);
-    } else if (list != null && paramLen != null && list.length < paramLen) {
-      final newList = List<FlexiNum?>.filled(paramLen, null);
-      for (int i = 0; i < list.length; i++) {
-        newList[i] = list[i];
-      }
-      setList(dataIndex, newList);
-      list = newList;
-    }
-    return list;
+    return getTypedSlotList<FlexiNum>(dataIndex, paramLen);
   }
 
   bool isValidMaList(int dataIndex) {
-    return getMaList(dataIndex)?.hasValidData ?? false;
+    return hasAnyTypedSlotValue<FlexiNum>(dataIndex);
   }
 
   MinMax? getMaListMinmax(int dataIndex) {
-    return MinMax.getMinMaxByList(getMaList(dataIndex));
+    return typedSlotListMinmax<FlexiNum>(dataIndex, (value) => value);
   }
 
-  void cleanMa(int dataIndex) => clean(dataIndex);
+  void cleanMa(int dataIndex) => cleanTypedSlot(dataIndex);
 }
 
 mixin MaDataMixin<T extends MAIndicator> on IndicatorCalculationScope<T> {
@@ -58,20 +47,8 @@ mixin MaDataMixin<T extends MAIndicator> on IndicatorCalculationScope<T> {
   FlexiNum? calcuMa(
     int index,
     int count,
-  ) {
-    if (klineData.isEmpty) return null;
-    int len = klineData.list.length;
-    if (count <= 0 || index < 0 || index + count > len) return null;
-
-    final m = klineData.list[index];
-
-    FlexiNum sum = m.close;
-    for (int i = index + 1; i < index + count; i++) {
-      sum += klineData.list[i].close;
-    }
-
-    return sum.divNum(count);
-  }
+  ) =>
+      calculateWindowAverage(klineData, index, count, (m) => m.close);
 
   void _calculateMa(
     int count, {
@@ -80,27 +57,19 @@ mixin MaDataMixin<T extends MAIndicator> on IndicatorCalculationScope<T> {
     int? start,
     int? end,
   }) {
-    final len = klineData.list.length;
-    start ??= klineData.start;
-    end ??= klineData.end;
-    if (count > len || !klineData.checkStartAndEnd(start, end)) return;
-    logd('calculateMa [end:$end ~ start:$start] count:$count');
-
-    end = math.min(len - count, end - 1);
-
-    /// 初始值化[index]位置的MA值
-    FlexiCandleModel m = klineData.list[end];
-    FlexiNum sum = m.close;
-    for (int i = end + 1; i < end + count; i++) {
-      sum += klineData.list[i].close;
-    }
-    m.getMaList(dataIndex, paramLen)?[paramIndex] = sum.divNum(count);
-
-    for (int i = end - 1; i >= start; i--) {
-      m = klineData.list[i];
-      sum = sum - klineData.list[i + count].close + m.close;
-      m.getMaList(dataIndex, paramLen)?[paramIndex] = sum.divNum(count);
-    }
+    calculateRollingAverage(
+      klineData: klineData,
+      count: count,
+      paramIndex: paramIndex,
+      valueOf: (m) => m.close,
+      write: (m, index, value) {
+        m.getMaList(dataIndex, paramLen)?[index] = value;
+      },
+      logTag: 'calculateMa',
+      log: logd,
+      start: start,
+      end: end,
+    );
   }
 
   void calcuAndCacheMa(
@@ -150,7 +119,7 @@ mixin MaDataMixin<T extends MAIndicator> on IndicatorCalculationScope<T> {
 
     final len = klineData.list.length;
 
-    int? minPeriod = param.minPeriod;
+    final int? minPeriod = param.minPeriod;
     if (minPeriod == null || len < minPeriod) return null; // 数据不足，直接返回
     end = math.min(len - minPeriod, end - 1);
     if (end < start) return null; // 区间非法，直接返回

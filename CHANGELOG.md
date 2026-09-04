@@ -1,4 +1,7 @@
 ## 2.4.1
+* Fork: merge upstream v2.4.1 into `dev1`, keeping the fork's BusinessOverlay and example integration on top of the new v2.4 controller, pipeline and gesture ownership model.
+* Fork: adapt local example/provider configuration to the upstream v2.4 framework APIs instead of carrying older indicator/config aliases forward.
+* Fork: update the example Android Gradle toolchain so the example project builds against the current Flutter/Android plugin stack.
 * Fix the blank band above the candles left after hiding main-area indicators, which survived config reload and data refresh and could only be cleared by rebuilding the controller.
 * Move the main-area tips height out of `padding` into a dedicated geometry input consumed by `topRect`: the tips area follows activation and declaration changes on the next paint with no explicit reset, and `padding` keeps its declared value throughout (Breaking Changes).
 * Remove the `MainPaintObject.paintTips` override that returned `topRect.size`: it had no caller and closed a feedback loop between the tips height and the padding it derived from (Breaking Changes).

@@ -17,21 +17,15 @@ part of 'cci.dart';
 @visibleForTesting
 extension on FlexiCandleModel {
   List<double?>? getCciList(int dataIndex, [int? paramLen]) {
-    List<double?>? list = getList<double>(dataIndex);
-    if (list == null && paramLen != null && paramLen > 0) {
-      list = List.filled(paramLen, null, growable: false);
-      setList(dataIndex, list);
-    }
-    return list;
+    return getTypedSlotList<double>(dataIndex, paramLen);
   }
 
-  bool isValidCci(int dataIndex) => getCciList(dataIndex)?.any((e) => e != null) ?? false;
+  bool isValidCci(int dataIndex) => hasAnyTypedSlotValue<double>(dataIndex);
 
   MinMax? getCciMinmax(int dataIndex) {
-    final cciList = getCciList(dataIndex);
-    if (cciList == null) return null;
-    return MinMax.getMinMaxByList(
-      cciList.map((e) => e != null ? FlexiNum.fromNum(e) : null).toList(),
+    return typedSlotListMinmax<double>(
+      dataIndex,
+      FlexiNum.fromNum,
     );
   }
 

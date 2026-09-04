@@ -272,14 +272,12 @@ class _DrawToolbarContent extends StatelessWidget {
         _VisualOrderButton(controller: controller),
         ShrinkIconButton(
           onPressed: () {
-            debugPrint('zp::: draw onTap Lock');
             controller.setDrawLockState(!object.lock);
           },
           content: object.lock ? SvgRes.lock : SvgRes.unlock,
         ),
         ShrinkIconButton(
           onPressed: () {
-            debugPrint('zp::: draw onTap Delete');
             controller.removeDrawObject();
           },
           content: SvgRes.delete,
@@ -314,7 +312,6 @@ class _VisualOrderButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return ShrinkIconButton(
       onPressed: () {
-        debugPrint('zp::: draw onTap visual Order');
         showSetVisualOrderDialog(context, ref, controller);
       },
       content: SvgRes.visualOrder,

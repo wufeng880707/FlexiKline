@@ -100,7 +100,7 @@ class FibFansDrawObject extends DrawObject {
     final fibFansParams = drawParams.params;
     final fibText = config.ticksText;
     final fibGridColor = drawParams.gridColor;
-    final isDrawGrid = true;
+    const isDrawGrid = true;
     final colors = [lineColor];
     int i = 0;
 
@@ -114,7 +114,7 @@ class FibFansDrawObject extends DrawObject {
     final txtHeight = dyLen >= 0 ? areaHeight : 0;
     final vertTxtDirection = dxLen >= 0 ? DrawDirection.rtl : DrawDirection.ltr;
 
-    for (var rate in fibFansParams) {
+    for (final rate in fibFansParams) {
       dx = A.dx + dxLen * rate;
       dy = A.dy + dyLen * rate;
       hori = Offset(dx, A.dy);

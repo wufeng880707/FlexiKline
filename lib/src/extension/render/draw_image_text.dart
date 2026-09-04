@@ -18,6 +18,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 
 import '../geometry_ext.dart';
+import './draw_content_box.dart';
 import './draw_image.dart';
 
 import 'types.dart';
@@ -140,95 +141,23 @@ extension FlexiDrawImageText on Canvas {
         containerSize += Offset(padding.horizontal, padding.vertical);
       }
 
-      if (drawableRect != null) {
-        final dy = math.max(
-          drawableRect.top,
-          math.min(offset.dy, drawableRect.bottom),
-        );
-        double dx;
-        switch (drawDirection) {
-          case DrawDirection.ltr:
-            dx = math.max(
-              drawableRect.left,
-              math.min(offset.dx, drawableRect.right - containerSize.width),
-            );
-            break;
-          case DrawDirection.center:
-            dx = math.max(
-              drawableRect.left,
-              math.min(offset.dx, drawableRect.right - containerSize.width / 2),
-            );
-            break;
-          case DrawDirection.rtl:
-            dx = math.max(
-              drawableRect.left,
-              math.min(
-                drawableRect.right - containerSize.width,
-                offset.dx - containerSize.width,
-              ),
-            );
-            break;
-        }
-
-        offset = Offset(dx, dy);
-      } else {
-        if (drawDirection.isrtl) {
-          offset = Offset(
-            offset.dx - containerSize.width,
-            offset.dy,
-          );
-        } else if (drawDirection.isCenter) {
-          offset = Offset(
-            offset.dx - containerSize.width / 2,
-            offset.dy,
-          );
-        }
-      }
+      offset = resolveContentBoxOffset(
+        offset: offset,
+        containerSize: containerSize,
+        drawDirection: drawDirection,
+        drawableRect: drawableRect,
+      );
 
       final isDrawBg = backgroundColor != null && backgroundColor.a != 0;
       final isDrawBorder = borderSide != null && borderSide.color.a != 0 && borderSide.width > 0;
       if (hasPadding || isDrawBg || isDrawBorder) {
-        final Path path = Path();
-        if (borderRadius != null) {
-          path.addRRect(RRect.fromLTRBAndCorners(
-            offset.dx,
-            offset.dy,
-            offset.dx + containerSize.width,
-            offset.dy + containerSize.height,
-            topLeft: borderRadius.topLeft,
-            topRight: borderRadius.topRight,
-            bottomLeft: borderRadius.bottomLeft,
-            bottomRight: borderRadius.bottomRight,
-          ));
-        } else {
-          path.addRRect(RRect.fromLTRBR(
-            offset.dx,
-            offset.dy,
-            offset.dx + containerSize.width,
-            offset.dy + containerSize.height,
-            const Radius.circular(0),
-          ));
-        }
-
-        if (isDrawBg) {
-          drawPath(
-            path,
-            Paint()
-              ..color = backgroundColor
-              ..style = PaintingStyle.fill
-              ..strokeWidth = 1,
-          );
-        }
-
-        if (isDrawBorder) {
-          drawPath(
-            path,
-            Paint()
-              ..color = borderSide.color
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = borderSide.width,
-          );
-        }
+        drawContentBoxDecoration(
+          this,
+          offset & containerSize,
+          backgroundColor: backgroundColor,
+          borderRadius: borderRadius,
+          borderSide: borderSide,
+        );
       }
 
       result = offset & containerSize;

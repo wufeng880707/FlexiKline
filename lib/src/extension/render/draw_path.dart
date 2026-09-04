@@ -5,6 +5,9 @@ import '../../constant.dart';
 import '../style_ext.dart';
 import 'types.dart';
 
+const List<double> _defaultDashes = [5, 3];
+final Expando<Map<_DashPathCacheKey, Path>> _dashPathCache = Expando<Map<_DashPathCacheKey, Path>>('dashPathCache');
+
 /// Came from [flutter_path_drawing](https://github.com/dnfield/flutter_path_drawing) library.
 /// Creates a new path that is drawn from the segments of `source`.
 ///
@@ -30,6 +33,56 @@ Path dashPath(
     var draw = true;
     while (distance < metric.length) {
       final len = dashArray.next;
+      if (draw) {
+        dest.addPath(metric.extractPath(distance, distance + len), Offset.zero);
+      }
+      distance += len;
+      draw = !draw;
+    }
+  }
+
+  return dest;
+}
+
+/// Cached dashed path for repeated painting of the same immutable [Path].
+///
+/// The cache is attached to [source] by [Expando], so entries disappear with
+/// their source path and never collide with another path object.
+Path cachedDashPath(
+  Path source, {
+  List<double>? dashes,
+  DashOffset? dashOffset,
+}) {
+  final dashValues = dashes ?? _defaultDashes;
+  assert(dashValues.isNotEmpty, 'dashes must not be empty');
+  final offset = dashOffset ?? const DashOffset.absolute(0);
+  final key = _DashPathCacheKey(dashValues, offset);
+  final bucket = _dashPathCache[source] ??= <_DashPathCacheKey, Path>{};
+  return bucket.putIfAbsent(
+    key,
+    () => _dashPathFromValues(
+      source,
+      dashValues,
+      offset,
+    ),
+  );
+}
+
+Path _dashPathFromValues(
+  Path source,
+  List<double> dashValues,
+  DashOffset dashOffset,
+) {
+  if (dashValues.isEmpty) return Path();
+
+  final dest = Path();
+  for (final metric in source.computeMetrics()) {
+    var distance = dashOffset._calculate(metric.length);
+    var draw = true;
+    var dashIndex = 0;
+    while (distance < metric.length) {
+      if (dashIndex >= dashValues.length) dashIndex = 0;
+      final len = dashValues[dashIndex++];
       if (draw) {
         dest.addPath(metric.extractPath(distance, distance + len), Offset.zero);
       }
@@ -68,6 +121,15 @@ class DashOffset {
   double _calculate(double length) {
     return _dashOffsetType == _DashOffsetType.absolute ? _rawVal : length * _rawVal;
   }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        other is DashOffset && _rawVal == other._rawVal && _dashOffsetType == other._dashOffsetType;
+  }
+
+  @override
+  int get hashCode => Object.hash(_rawVal, _dashOffsetType);
 }
 
 /// A circular array of dash offsets and lengths.
@@ -102,11 +164,9 @@ extension FlexiPathDraw on Canvas {
   }) {
     if (paint.color.isInvalid) return;
     drawPath(
-      dashPath(
+      cachedDashPath(
         path,
-        dashArray: CircularIntervalList<double>(
-          dashes ?? <double>[5, 3],
-        ),
+        dashes: dashes,
       ),
       paint,
     );
@@ -129,7 +189,7 @@ extension FlexiPathDraw on Canvas {
       paint.strokeCap = StrokeCap.round;
       paint.isAntiAlias = true;
       final width = paint.strokeWidth;
-      drawDashPath(path, paint, dashes: [1, width * 2]);
+      drawDashPath(path, paint, dashes: _dottedDashesFor(width));
     } else {
       drawPath(path, paint);
     }
@@ -150,4 +210,48 @@ extension FlexiPathDraw on Canvas {
       dashes: config.dashes,
     );
   }
+}
+
+List<double> _dottedDashesFor(double strokeWidth) {
+  return _DottedDashesCache.instance.get(strokeWidth);
+}
+
+final class _DottedDashesCache {
+  _DottedDashesCache._();
+
+  static final _DottedDashesCache instance = _DottedDashesCache._();
+
+  final Map<double, List<double>> _cache = <double, List<double>>{};
+
+  List<double> get(double strokeWidth) {
+    final cached = _cache[strokeWidth];
+    if (cached != null) return cached;
+    if (_cache.length >= 16) _cache.clear();
+    return _cache[strokeWidth] = List<double>.unmodifiable(<double>[1, strokeWidth * 2]);
+  }
+}
+
+final class _DashPathCacheKey {
+  _DashPathCacheKey(List<double> dashes, this.dashOffset)
+      : dashes = List<double>.unmodifiable(dashes),
+        dashesHash = Object.hashAll(dashes);
+
+  final List<double> dashes;
+  final int dashesHash;
+  final DashOffset dashOffset;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! _DashPathCacheKey || dashOffset != other.dashOffset || dashes.length != other.dashes.length) {
+      return false;
+    }
+    for (var i = 0; i < dashes.length; i++) {
+      if (dashes[i] != other.dashes[i]) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(dashesHash, dashOffset);
 }

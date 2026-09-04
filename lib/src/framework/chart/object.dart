@@ -279,6 +279,7 @@ abstract class ComputedPaintObject<T extends ComputedIndicator> extends PaintObj
 
   /// 当前绘制对象的指标计算数据存储下标，用于在 FlexiCandleModel.slots 中存取计算数据。
   /// mount 时由框架注入；若未能获取（如测试 mock），首次访问时懒加载。
+  @override
   int get dataIndex {
     return _dataIndex ??= context.getComputedDataIndex(indicator.key) ?? -1;
   }

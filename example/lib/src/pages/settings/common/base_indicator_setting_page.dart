@@ -101,9 +101,10 @@ abstract class BaseIndicatorSettingPageState<T extends BaseIndicatorSettingPage>
                 Expanded(
                   child: ElevatedButton(
                     onPressed: () async {
+                      final navigator = Navigator.of(context);
                       await saveSettings();
                       if (mounted) {
-                        Navigator.of(context).pop();
+                        navigator.pop();
                       }
                     },
                     style: ElevatedButton.styleFrom(

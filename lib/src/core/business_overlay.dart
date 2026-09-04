@@ -37,7 +37,14 @@ mixin BusinessOverlayBinding on KlineBindingBase, SettingBinding, StateBinding, 
     logd('dispose businessOverlay');
     _boState.dispose();
     _repaintBusinessOverlay.dispose();
+    _repaintBusinessOverlayGeometry.dispose();
     _boManager.clear();
+  }
+
+  @override
+  void onThemeChanged([covariant IFlexiKlineTheme? oldTheme]) {
+    super.onThemeChanged(oldTheme);
+    markRepaintBusinessOverlayGeometry();
   }
 
   // ========== Manager ==========
@@ -134,6 +141,15 @@ mixin BusinessOverlayBinding on KlineBindingBase, SettingBinding, StateBinding, 
     _repaintBusinessOverlay.value++;
   }
 
+  final ValueNotifier<int> _repaintBusinessOverlayGeometry = ValueNotifier(0);
+  Listenable get repaintBusinessOverlayGeometry => _repaintBusinessOverlayGeometry;
+
+  @override
+  void markRepaintBusinessOverlayGeometry() {
+    if (!isMounted || _boManager.isEmpty) return;
+    _repaintBusinessOverlayGeometry.value++;
+  }
+
   // ========== Callback ==========
 
   /// 业务叠加层操作回调
@@ -227,20 +243,8 @@ mixin BusinessOverlayBinding on KlineBindingBase, SettingBinding, StateBinding, 
     if (hit != null) {
       final obj = _boManager.findById(hit.objectId);
       if (obj != null) {
-        // 命中控件区域 → 直接分发
-        if (hit.area == BusinessOverlayHitArea.close) {
-          _emitBusinessOverlayAction(
-            obj,
-            BusinessOverlayAction.close,
-            hitResult: hit,
-          );
-          if (state.object?.id == obj.id) {
-            _boState.value = const BONormal();
-          }
-          _markRepaintBusinessOverlay();
-          return true;
-        }
-        // 命中对象 → 进入 Editing
+        // 全局命中只负责选中对象。close/tpSl/menu 控件只有当前 Editing 对象会绘制，
+        // 也只能由上面的 Editing 分支触发，避免 normal 态命中不可见控件导致误平仓/撤单。
         _boState.value = BOEditing(obj);
         _markRepaintBusinessOverlay();
         return true;

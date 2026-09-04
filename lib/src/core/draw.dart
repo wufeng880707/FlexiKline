@@ -119,6 +119,7 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
   }
 
   void prepareDraw({bool force = false}) {
+    if (!drawConfig.enable) return;
     // 如果是非退出状态, 则无需变更状态.
     if (!force && !drawState.isExited) return;
     drawState.object?.dispose();
@@ -136,7 +137,7 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
   /// 1. 重置状态为Drawing
   /// 2. 初始化第一个Point的位置为[mainRect]中心
   void startDraw(IDrawType type, {bool? isInitPointer}) {
-    if (!isDrawVisible) return;
+    if (!drawConfig.enable || !isDrawVisible) return;
 
     if (drawState.object?.type == type) {
       _drawState = const Prepared();
@@ -295,9 +296,11 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
         _markRepaintDraw();
       }
     } else {
+      final moveDelta = clampDrawObjectMoveDelta(object.points, delta);
+      if (moveDelta == Offset.zero) return;
       for (final point in object.points) {
         if (point != null && point.offset.isFinite) {
-          object.onUpdateDrawPoint(point, point.offset + delta);
+          object.onUpdateDrawPoint(point, point.offset + moveDelta);
         }
       }
       _markRepaintDraw();
@@ -356,13 +359,21 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
     }
   }
 
-  void removeAllDrawObjects() {
-    _drawObjectManager.removeAllDrawObjects();
-    final object = drawState.object;
-    if (object != null) {
-      _drawObjectManager.removeDrawObject(object);
+  void removeDrawObjects(Iterable<DrawObject> objects) {
+    final targets = Set<DrawObject>.of(objects);
+    if (targets.isEmpty) return;
+    final removedCount = _drawObjectManager.removeDrawObjects(targets);
+    if (removedCount == 0) return;
+    final editingObject = drawState.object;
+    if (editingObject != null && targets.contains(editingObject)) {
       _drawState = const Prepared();
     }
+    _markRepaintDraw();
+  }
+
+  void removeAllDrawObjects() {
+    _drawObjectManager.removeAllDrawObjects();
+    _drawState = const Prepared();
     _markRepaintDraw();
   }
 

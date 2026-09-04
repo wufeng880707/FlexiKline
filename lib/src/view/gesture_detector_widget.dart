@@ -58,6 +58,55 @@ abstract class GestureDetectorState<T extends GestureDetectorWidget> extends Sta
   @protected
   void onControllerReplaced(FlexiKlineController oldController, FlexiKlineController newController) {}
 
+  @protected
+  bool handleDrawTapUp(
+    TapUpDetails details, {
+    required Offset? Function() drawingOffset,
+    required void Function(GestureData data) onDrawingConfirm,
+    required void Function(GestureData data) onEditingConfirm,
+  }) {
+    if (!controller.isDrawVisible) return false;
+
+    switch (drawState) {
+      case Drawing():
+        final offset = drawingOffset();
+        if (offset != null && offset.isFinite) {
+          logd('onTapUp draw(drawing) confirm pointer:$offset');
+          onDrawingConfirm(GestureData.tap(offset));
+        }
+        return true;
+      case Editing():
+        final offset = details.localPosition;
+        final object = controller.hitTestDrawObject(offset);
+        if (object != null && object != drawState.object) {
+          logd('onTapUp draw(editing) switch object:$object');
+          controller.onDrawSelect(object);
+        } else {
+          logd('onTapUp draw(editing) confirm offset:$offset');
+          onEditingConfirm(GestureData.tap(offset));
+        }
+        return true;
+      case Exited():
+        if (controller.drawConfig.allowSelectWhenExit) {
+          final object = controller.hitTestDrawObject(details.localPosition);
+          if (object != null) {
+            logd('onTapUp draw(exited) select object:$object');
+            controller.onDrawSelect(object);
+            return true;
+          }
+        }
+        return false;
+      case Prepared():
+        final object = controller.hitTestDrawObject(details.localPosition);
+        if (object != null) {
+          logd('onTapUp draw(prepared) select object:$object');
+          controller.onDrawSelect(object);
+          return true;
+        }
+        return false;
+    }
+  }
+
   @override
   void dispose() {
     cancelPositionAnimation();

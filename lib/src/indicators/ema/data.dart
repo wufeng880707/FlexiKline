@@ -16,11 +16,11 @@ part of 'ema.dart';
 
 @visibleForTesting
 extension CandleEmaExt on FlexiCandleModel {
-  List<FlexiNum?>? getEmaList(int dataIndex) => getList<FlexiNum>(dataIndex);
+  List<FlexiNum?>? getEmaList(int dataIndex) => getTypedSlotList<FlexiNum>(dataIndex);
 
-  bool isValidEmaList(int dataIndex) => getEmaList(dataIndex)?.any((e) => e != null) ?? false;
+  bool isValidEmaList(int dataIndex) => hasAnyTypedSlotValue<FlexiNum>(dataIndex);
 
-  void cleanEma(int dataIndex) => clean(dataIndex);
+  void cleanEma(int dataIndex) => cleanTypedSlot(dataIndex);
 }
 
 mixin EmaDataMixin<T extends EMAIndicator> on IndicatorCalculationScope<T> {
@@ -33,48 +33,6 @@ mixin EmaDataMixin<T extends EMAIndicator> on IndicatorCalculationScope<T> {
       end: range.end,
       reset: reset,
     );
-  }
-
-  /// 计算EMA，要求传入的`values`是按时间从旧到新排列的.
-  List<FlexiNum?> _ema(List<FlexiNum?> values, int period) {
-    final len = values.length;
-    final result = List<FlexiNum?>.filled(len, null);
-    if (len < period) return result;
-
-    final multiplier = FlexiNum.fromNum(2.0 / (period + 1));
-
-    // 寻找第一个非空值作为计算起点
-    int firstValidIndex = -1;
-    for (int i = 0; i < len; i++) {
-      if (values[i] != null) {
-        firstValidIndex = i;
-        break;
-      }
-    }
-
-    if (firstValidIndex == -1 || len < firstValidIndex + period) {
-      return result;
-    }
-
-    // 第一个EMA值是前`period`个数据的简单移动平均(SMA)
-    FlexiNum sum = FlexiNum.zero;
-    for (int i = firstValidIndex; i < firstValidIndex + period; i++) {
-      sum += values[i]!;
-    }
-    result[firstValidIndex + period - 1] = sum.divNum(period);
-
-    // 迭代计算后续的EMA值
-    for (int i = firstValidIndex + period; i < len; i++) {
-      final value = values[i];
-      final prevEma = result[i - 1];
-      if (value != null && prevEma != null) {
-        result[i] = value * multiplier + prevEma * (FlexiNum.one - multiplier);
-      } else if (prevEma != null) {
-        // 如果当前值为空, 则沿用上一个EMA值.
-        result[i] = prevEma;
-      }
-    }
-    return result;
   }
 
   void calcuAndCacheEma(
@@ -112,7 +70,7 @@ mixin EmaDataMixin<T extends EMAIndicator> on IndicatorCalculationScope<T> {
     final emaResults = <List<FlexiNum?>>[];
     for (final lineConfig in enabledLines) {
       if (lineConfig.period <= 0) continue; // 跳过无效周期
-      final emaResult = _ema(closeValues, lineConfig.period);
+      final emaResult = calculateEmaSeries(closeValues, lineConfig.period);
       emaResults.add(emaResult);
     }
 
@@ -154,7 +112,10 @@ mixin EmaDataMixin<T extends EMAIndicator> on IndicatorCalculationScope<T> {
     final list = klineData.list;
 
     // 布局校验：全量路径只存储 period>0 的线，锚点列表长度必须一致。
-    final validLines = [for (final line in enabledLines) if (line.period > 0) line];
+    final validLines = [
+      for (final line in enabledLines)
+        if (line.period > 0) line
+    ];
     if (validLines.isEmpty) return false;
     final anchorList = list[end].getEmaList(dataIndex);
     if (anchorList == null || anchorList.length != validLines.length) return false;
@@ -165,14 +126,16 @@ mixin EmaDataMixin<T extends EMAIndicator> on IndicatorCalculationScope<T> {
     final multipliers = [
       for (final line in validLines) FlexiNum.fromNum(2.0 / (line.period + 1)),
     ];
+    final multiplierComplements = [
+      for (final multiplier in multipliers) FlexiNum.one - multiplier,
+    ];
 
     // 从旧到新（下标递减）递推；每根蜡烛的锚点取下一根（更旧）刚写入或已存的值。
     for (int i = end - 1; i >= start; i--) {
       final prevList = list[i + 1].getEmaList(dataIndex)!;
       final close = list[i].close;
       final emaValues = <FlexiNum?>[
-        for (int j = 0; j < validLines.length; j++)
-          close * multipliers[j] + prevList[j]! * (FlexiNum.one - multipliers[j]),
+        for (int j = 0; j < validLines.length; j++) close * multipliers[j] + prevList[j]! * multiplierComplements[j],
       ];
       list[i].setList(dataIndex, emaValues);
     }

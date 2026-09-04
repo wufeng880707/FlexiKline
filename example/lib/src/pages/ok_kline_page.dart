@@ -14,6 +14,7 @@
 
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:flexi_kline/flexi_kline.dart';
+import 'package:flexi_formatter/flexi_formatter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -82,7 +83,7 @@ class _OkKlinePageState extends ConsumerState<OkKlinePage>
       limit: 300,
     );
 
-    controller.onCrossI18nTooltipLabels = tooltipLables;
+    controller.onCrossCustomTooltip = onCrossCustomTooltip;
 
     controller.onLoadMoreCandles = loadMoreCandles;
 
@@ -235,7 +236,8 @@ class _OkKlinePageState extends ConsumerState<OkKlinePage>
           child: IconButton(
             // constraints: BoxConstraints.tight(Size(28.r, 28.r)),
             padding: EdgeInsets.zero,
-            style: theme.circleBtnStyle(bg: theme.markBg.withOpacity(0.6)),
+            style:
+                theme.circleBtnStyle(bg: theme.markBg.withValues(alpha: 0.6)),
             iconSize: 16.r,
             icon: Icon(isFullScreen
                 ? Icons.close_fullscreen_outlined
@@ -260,7 +262,7 @@ class _OkKlinePageState extends ConsumerState<OkKlinePage>
                   // constraints: BoxConstraints.tight(Size(28.r, 28.r)),
                   padding: EdgeInsets.zero,
                   style: theme.circleBtnStyle(
-                    bg: theme.markBg.withOpacity(0.6),
+                    bg: theme.markBg.withValues(alpha: 0.6),
                   ),
                   iconSize: 16.r,
                   icon: const Icon(Icons.keyboard_double_arrow_right_outlined),
@@ -297,6 +299,75 @@ class _OkKlinePageState extends ConsumerState<OkKlinePage>
         ),
       ],
     );
+  }
+
+  List<TooltipInfo>? onCrossCustomTooltip(
+    FlexiCandleModel? current, {
+    FlexiCandleModel? prev,
+  }) {
+    if (current == null) return [];
+
+    final infos = controller.generateTooltipInfoListByLabels(
+      tooltipLables(),
+      model: current,
+      pre: prev,
+    );
+    final textStyle = controller.crossConfig.tooltipConfig.style.ensure(
+      controller.theme.tooltipTextColor,
+    );
+    _appendTradeMarkTooltipInfos(
+      infos,
+      current,
+      labelStyle: textStyle,
+      buyValueStyle: textStyle.copyWith(color: controller.theme.longColor),
+      sellValueStyle: textStyle.copyWith(color: controller.theme.shortColor),
+      precision: req.precision,
+    );
+    return infos;
+  }
+
+  void _appendTradeMarkTooltipInfos(
+    List<TooltipInfo> infos,
+    FlexiCandleModel current, {
+    required TextStyle labelStyle,
+    required TextStyle buyValueStyle,
+    required TextStyle sellValueStyle,
+    required int precision,
+  }) {
+    final marks = _tradeMarkManager.groupedMarks[current.ts];
+    if (marks == null || marks.isEmpty) return;
+
+    final buy = marks.buyMark;
+    if (buy != null) {
+      infos.add(
+        TooltipInfo(
+          label: buy.count > 1 ? '买入(${buy.count})' : '买入',
+          labelStyle: labelStyle,
+          value: formatPrice(
+            buy.price.toDecimal(),
+            precision: precision,
+            cutInvalidZero: false,
+          ),
+          valueStyle: buyValueStyle,
+        ),
+      );
+    }
+
+    final sell = marks.sellMark;
+    if (sell != null) {
+      infos.add(
+        TooltipInfo(
+          label: sell.count > 1 ? '卖出(${sell.count})' : '卖出',
+          labelStyle: labelStyle,
+          value: formatPrice(
+            sell.price.toDecimal(),
+            precision: precision,
+            cutInvalidZero: false,
+          ),
+          valueStyle: sellValueStyle,
+        ),
+      );
+    }
   }
 
   @override

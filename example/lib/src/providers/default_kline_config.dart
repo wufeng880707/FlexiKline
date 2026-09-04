@@ -141,6 +141,39 @@ final defaultKlineThemeProvider = StateProvider<DefaultFlexiKlineTheme>((ref) {
   );
 });
 
+const _defaultRsiParam = RsiParam(
+  lines: [
+    RSILineConfig(
+      id: 'rsi_6',
+      enabled: true,
+      period: 6,
+      color: Color(0xFFFF9800),
+      width: 1.0,
+    ),
+    RSILineConfig(
+      id: 'rsi_12',
+      enabled: true,
+      period: 12,
+      color: Color(0xFF2196F3),
+      width: 1.0,
+    ),
+    RSILineConfig(
+      id: 'rsi_24',
+      enabled: true,
+      period: 24,
+      color: Color(0xFF9C27B0),
+      width: 1.0,
+    ),
+  ],
+);
+
+RsiParam _rsiParamOrDefault(RsiParam? param) {
+  if (param == null || param.lines.isEmpty || param.enabledLines.isEmpty) {
+    return _defaultRsiParam;
+  }
+  return param;
+}
+
 class DefaultFlexiKlineConfiguration
     with FlexiKlineConfigurationMixin
     implements IIndicatorConfig {
@@ -504,13 +537,20 @@ class DefaultFlexiKlineConfiguration
   }
 
   @override
+  DrawConfig genDrawConfig([DrawConfig? draw]) {
+    return super.genDrawConfig(draw).copyWith(
+          enable: true,
+        );
+  }
+
+  @override
   MainPaintObjectIndicator genMainIndicator(
-      [MainPaintObjectIndicator<Indicator>? instance]) {
+      [MainPaintObjectIndicator<Indicator>? mainIndicator]) {
     final theme = ref.read(defaultKlineThemeProvider);
     // 确保TradeMarkIndicator始终存在（即使默认隐藏）
     final children = <IIndicatorKey>{};
-    if (instance?.children != null) {
-      children.addAll(instance!.children);
+    if (mainIndicator?.children != null) {
+      children.addAll(mainIndicator!.children);
     }
     children.add(tradeMarkIndicatorKey);
 
@@ -652,8 +692,7 @@ class DefaultFlexiKlineConfiguration
       case 'rsi':
         return (setting) => RSIIndicator(
               height: (config['height'] as num?)?.toDouble() ?? 100.r,
-              calcParam:
-                  _parseRSIParam(config['config']) ?? const RsiParam(lines: []),
+              calcParam: _rsiParamOrDefault(_parseRSIParam(config['config'])),
               tipsPadding: theme.tipsPadding,
               tickCount: (config['tickCount'] as num?)?.toInt() ?? 5,
             );
@@ -917,7 +956,7 @@ class DefaultFlexiKlineConfiguration
       }
     } else if (weight is int) {
       return FontWeight.values.firstWhere(
-        (fw) => fw.index == weight,
+        (fw) => fw.value == weight,
         orElse: () => FontWeight.normal,
       );
     }

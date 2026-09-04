@@ -12,14 +12,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-library macd;
+library;
 
 import 'package:copy_with_extension/copy_with_extension.dart';
 import 'package:flexi_formatter/flexi_formatter.dart';
 import 'package:flexi_kline/flexi_kline.dart';
 import 'package:flutter/material.dart';
 
-import 'macd_param.dart';
+import '../common/ema_series.dart';
+import '../common/slot_accessor.dart';
+
 export 'macd_param.dart';
 
 part 'data.dart';

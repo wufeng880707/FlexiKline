@@ -15,7 +15,7 @@
 /// 属性测试：Slot FIFO 复用与 computedDataCapacity
 ///
 /// 验证 IndicatorPaintObjectManager 的 slot 管理核心不变量：
-/// 1. computedDataCapacity 是高水位容量：恒 > 任意存活 slot 索引，且单调不减
+/// 1. computedDataCapacity 恒 > 任意存活 slot 索引
 /// 2. 回收的 slot 按 FIFO 顺序被下一次注册复用
 /// 3. 每个已注册的 ComputedIndicatorKey 拥有唯一的 slot index
 /// 4. 所有已分配的 slot index >= 0 且互不重复
@@ -35,12 +35,11 @@ void main() {
     'v2.2.0/IndicatorPaintObjectManager/slot',
     () {
       // ---------------------------------------------------------------
-      // 属性 1：computedDataCapacity 是高水位容量
+      // 属性 1：computedDataCapacity 覆盖所有存活 slot
       //   - 恒 > 任意存活 key 的 slot 索引（新蜡烛才能容纳高位存活指标）
-      //   - 一轮操作内单调不减（容量只增不减）
       // ---------------------------------------------------------------
       test(
-        'computedDataCapacity 始终覆盖所有存活 slot 且单调不减',
+        'computedDataCapacity 始终覆盖所有存活 slot',
         () {
           final rng = Random(300);
           for (int run = 0; run < numRuns; run++) {
@@ -49,7 +48,6 @@ void main() {
               configuration: FakeFlexiKlineConfiguration(),
             );
             final registeredKeys = <ComputedIndicatorKey>{};
-            int prevCount = 0;
 
             for (final op in ops) {
               switch (op) {
@@ -71,18 +69,29 @@ void main() {
                       '(${manager.computedDataCapacity}) 必须 > 存活 $key 的 slot $slot',
                 );
               }
-
-              // 高水位容量只增不减。
-              expect(
-                manager.computedDataCapacity,
-                greaterThanOrEqualTo(prevCount),
-                reason: 'run#$run: 执行 $op 后 computedDataCapacity 不应回退',
-              );
-              prevCount = manager.computedDataCapacity;
             }
           }
         },
       );
+
+      test('尾部连续回收 slot 后 computedDataCapacity 收缩', () {
+        final manager = IndicatorPaintObjectManager(
+          configuration: FakeFlexiKlineConfiguration(),
+        );
+        const a = ComputedIndicatorKey('a');
+        const b = ComputedIndicatorKey('b');
+        const c = ComputedIndicatorKey('c');
+        manager.allocateComputedDataIndexes([a, b, c]);
+
+        manager.releaseComputedDataIndex(c);
+
+        expect(manager.computedDataCapacity, 2);
+
+        manager.releaseComputedDataIndex(b);
+
+        expect(manager.computedDataCapacity, 1);
+        expect(manager.getComputedDataIndex(a), 0);
+      });
 
       // ---------------------------------------------------------------
       // 属性 2：回收的 slot 按 FIFO 顺序被下一次注册复用

@@ -12,11 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-/// 回归：删除「中间」ComputedIndicator 后，容量不回退、新蜡烛仍能容纳高位存活指标。
+/// 回归：删除「中间」ComputedIndicator 后，容量仍覆盖高位存活指标。
 ///
 /// 这是本次 bug 的最小确定性复现（[slot_test] 以随机属性覆盖容量不变量，
 /// 此处补一个针对「删中间」这一原始 bug 场景的确定性 + 蜡烛写入端到端的守卫）：
-/// `computedDataCapacity` 用来给新蜡烛的 slots 定长，旧实现删中间后回退，
+/// `computedDataCapacity` 用来给新蜡烛的 slots 定长，旧实现删中间后按存活数量回退，
 /// 导致高位存活指标写入越界、`setList` 静默失败丢数据。
 library;
 
@@ -54,7 +54,7 @@ void main() {
     manager.releaseComputedDataIndex(b); // 删中间
 
     final slotC = manager.getComputedDataIndex(c)!;
-    // 容量为高水位：删中间后不回退，仍覆盖最高存活 slot。
+    // 删中间后容量不能低于最高存活 slot。
     expect(manager.computedDataCapacity, greaterThan(slotC));
 
     // 走真实指标写入路径 getOrInitList(slot,len)[i]=v：

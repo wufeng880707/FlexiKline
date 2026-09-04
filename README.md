@@ -27,7 +27,10 @@ FlexiKline 是一个 Flutter 金融 K 线图表框架，指标、绘制工具、
 
 ```yaml
 dependencies:
-  flexi_kline: ^2.4.0
+  flexi_kline:
+    git:
+      url: https://github.com/wufeng880707/FlexiKline.git
+      ref: dev1
 ```
 
 然后运行：
@@ -40,7 +43,7 @@ flutter pub get
 
 ### 1. 实现配置接口
 
-`IConfiguration` 提供主题、`FlexiKlineConfig` 的读写和绘制工具注册。推荐混入 [FlexiKlineConfigurationMixin](https://github.com/FlexiKline/FlexiKline/blob/main/lib/src/config/default_config.dart) 获取默认配置。
+`IConfiguration` 提供主题、`FlexiKlineConfig` 的读写和绘制工具注册。推荐混入 [FlexiKlineConfigurationMixin](https://github.com/wufeng880707/FlexiKline/blob/dev1/lib/src/config/default_config.dart) 获取默认配置。
 
 ```dart
 abstract interface class IConfiguration implements IStorage {
@@ -336,7 +339,7 @@ class TradePaintObject extends ExternalPaintObject<TradeIndicator> {
 
 绘制工具（趋势线、射线、斐波那契等）通过 `IDrawType` 与 `DrawObject` 扩展，在 `IConfiguration.drawObjectBuilders` 中注册。绘制实例按 symbol 持久化。
 
-内置绘制工具集由 [flexi_kline_draw_tools](https://pub.dev/packages/flexi_kline_draw_tools) 提供。
+本 fork 已内置并导出趋势线、射线、价格线、斐波那契等绘制工具，不需要额外依赖 `flexi_kline_draw_tools`。
 
 ```dart
 class RayLineDrawObject extends DrawObject {

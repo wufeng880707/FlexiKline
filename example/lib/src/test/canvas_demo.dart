@@ -68,10 +68,6 @@ class PathCustomPainter extends CustomPainter {
   final ValueNotifier<int> value;
   @override
   void paint(Canvas canvas, Size size) {
-    // debugPrint('zp::: paint>>> value${value.value}');
-    // debugPrint(
-    //   'zp::: paint>>> size$size,  screenWidth:${ScreenUtil().screenWidth}',
-    // );
     drawText3(canvas);
 
     addArc(canvas);
@@ -346,7 +342,7 @@ class PathCustomPainter extends CustomPainter {
     );
   }
 
-  /// 4. void addPolygon(List<Offset> points, bool close)  多边形路径
+  /// 4. `void addPolygon(List<Offset> points, bool close)`  多边形路径
   /// 方法介绍: 该方法是创建新的路径，将给定的点依次连接起来形成的路径。
   /// @param close: 参数是决定新路径的起点和终点是否相连。
   void addPolygon(Canvas canvas) {
@@ -704,18 +700,11 @@ class PathCustomPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2,
     );
-    final PathMetrics pathMetrics = path.computeMetrics();
-    final PathMetric pathMetric = pathMetrics.first;
     // 路径索引
-    print('zp::: ${pathMetric.contourIndex}');
     // 路径是否关闭
-    print('zp::: ${pathMetric.isClosed}');
     // 路径的长度
-    print('zp::: ${pathMetric.length}');
     // 扩展新的路径
-    print('zp::: ${pathMetric.extractPath(10, 20)}');
     // 计算给定路径偏移的位置以及切角
-    print('zp::: ${pathMetric.getTangentForOffset(10)}');
   }
 
   /// void relativeArcToPoint(Offset arcEndDelta, {Radius radius = Radius.zero,double rotation = 0.0,bool largeArc = false,bool clockwise = true,})
@@ -844,7 +833,7 @@ class PathCustomPainter extends CustomPainter {
         height: 200,
       ),
       Paint()
-        ..color = Colors.red.withOpacity(0.2)
+        ..color = Colors.red.withValues(alpha: 0.2)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2,
     );
@@ -862,7 +851,7 @@ class PathCustomPainter extends CustomPainter {
       PointMode.points,
       [const Offset(100, 100)],
       Paint()
-        ..color = Colors.red.withOpacity(0.2)
+        ..color = Colors.red.withValues(alpha: 0.2)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 10,
     );
@@ -1149,10 +1138,6 @@ class PathCustomPainter extends CustomPainter {
   /// 路径创建方式
   /// factory Path.from(Path source): 该方法是通过对一个路径进行复制形成一个新的路径。
   void createPath(Canvas canvas) {
-    // 1. 创建一个空的 Path
-    final Path path = Path();
-    debugPrint(path.toString());
-
     // 2. Path.from
     // source path
     final Path path1 = Path();

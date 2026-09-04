@@ -16,7 +16,7 @@ part of 'macd.dart';
 
 @visibleForTesting
 extension CandleMacdExt on FlexiCandleModel {
-  List<FlexiNum?>? macdList(int dataIndex) => getList<FlexiNum>(dataIndex);
+  List<FlexiNum?>? macdList(int dataIndex) => getTypedSlotList<FlexiNum>(dataIndex);
 
   FlexiNum? macdDif(int dataIndex) {
     final list = macdList(dataIndex);
@@ -38,7 +38,7 @@ extension CandleMacdExt on FlexiCandleModel {
     return list != null && list.length >= 3 && list[0] != null && list[1] != null && list[2] != null;
   }
 
-  void cleanMacd(int dataIndex) => clean(dataIndex);
+  void cleanMacd(int dataIndex) => cleanTypedSlot(dataIndex);
 }
 
 mixin MacdDataMixin<T extends MACDIndicator> on IndicatorCalculationScope<T> {
@@ -51,48 +51,6 @@ mixin MacdDataMixin<T extends MACDIndicator> on IndicatorCalculationScope<T> {
       end: range.end,
       reset: reset,
     );
-  }
-
-  /// 计算EMA，要求传入的`values`是按时间从旧到新排列的.
-  List<FlexiNum?> _ema(List<FlexiNum?> values, int period) {
-    final len = values.length;
-    final result = List<FlexiNum?>.filled(len, null);
-    if (len < period) return result;
-
-    final multiplier = FlexiNum.fromNum(2.0 / (period + 1));
-
-    // 寻找第一个非空值作为计算起点
-    int firstValidIndex = -1;
-    for (int i = 0; i < len; i++) {
-      if (values[i] != null) {
-        firstValidIndex = i;
-        break;
-      }
-    }
-
-    if (firstValidIndex == -1 || len < firstValidIndex + period) {
-      return result;
-    }
-
-    // 第一个EMA值是前`period`个数据的简单移动平均(SMA)
-    FlexiNum sum = FlexiNum.zero;
-    for (int i = firstValidIndex; i < firstValidIndex + period; i++) {
-      sum += values[i]!;
-    }
-    result[firstValidIndex + period - 1] = sum.divNum(period);
-
-    // 迭代计算后续的EMA值
-    for (int i = firstValidIndex + period; i < len; i++) {
-      final value = values[i];
-      final prevEma = result[i - 1];
-      if (value != null && prevEma != null) {
-        result[i] = value * multiplier + prevEma * (FlexiNum.one - multiplier);
-      } else if (prevEma != null) {
-        // 如果当前值为空, 则沿用上一个EMA值.
-        result[i] = prevEma;
-      }
-    }
-    return result;
   }
 
   void calcuAndCacheMacd(
@@ -129,8 +87,8 @@ mixin MacdDataMixin<T extends MACDIndicator> on IndicatorCalculationScope<T> {
     final closeValues = list.map((c) => c.close).toList().reversed.toList();
 
     // 1. 计算短期和长期EMA
-    final emaS = _ema(closeValues, s);
-    final emaL = _ema(closeValues, l);
+    final emaS = calculateEmaSeries(closeValues, s);
+    final emaL = calculateEmaSeries(closeValues, l);
 
     // 2. 计算DIF
     final difList = List<FlexiNum?>.filled(len, null);
@@ -141,7 +99,7 @@ mixin MacdDataMixin<T extends MACDIndicator> on IndicatorCalculationScope<T> {
     }
 
     // 3. 计算DEA (DIF的EMA)
-    final deaList = _ema(difList, m);
+    final deaList = calculateEmaSeries(difList, m);
 
     // 4. 计算MACD柱 (根据配置决定是否启用柱状图)
     final macdList = List<FlexiNum?>.filled(len, null);
@@ -220,6 +178,9 @@ mixin MacdDataMixin<T extends MACDIndicator> on IndicatorCalculationScope<T> {
     final multS = FlexiNum.fromNum(2.0 / (param.s + 1));
     final multL = FlexiNum.fromNum(2.0 / (param.l + 1));
     final multM = FlexiNum.fromNum(2.0 / (param.m + 1));
+    final multSComplement = FlexiNum.one - multS;
+    final multLComplement = FlexiNum.one - multL;
+    final multMComplement = FlexiNum.one - multM;
 
     for (int i = end - 1; i >= start; i--) {
       final prevList = list[i + 1].macdList(dataIndex)!;
@@ -228,10 +189,10 @@ mixin MacdDataMixin<T extends MACDIndicator> on IndicatorCalculationScope<T> {
       final prevDea = prevList[5]!;
 
       final close = list[i].close;
-      final emaSValue = close * multS + prevEmaS * (FlexiNum.one - multS);
-      final emaLValue = close * multL + prevEmaL * (FlexiNum.one - multL);
+      final emaSValue = close * multS + prevEmaS * multSComplement;
+      final emaLValue = close * multL + prevEmaL * multLComplement;
       final dif = emaSValue - emaLValue;
-      final dea = dif * multM + prevDea * (FlexiNum.one - multM);
+      final dea = dif * multM + prevDea * multMComplement;
       final macd = (dif - dea) * FlexiNum.two;
 
       final shouldStoreDif = param.difLine.enabled;

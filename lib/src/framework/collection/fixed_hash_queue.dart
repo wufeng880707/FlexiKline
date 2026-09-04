@@ -31,7 +31,7 @@ class FixedHashQueue<E> implements Queue<E> {
         _queue = ListQueue<E>(fixedCapacity);
 
   final int fixedCapacity;
-  ListQueue<E> _queue;
+  final ListQueue<E> _queue;
 
   /// 向队列中追加元素. 并返回旧的元素(如果存在)
   /// 1. 如果已经存在元素[value], 则替换之, 并返回旧的元素.
@@ -41,16 +41,16 @@ class FixedHashQueue<E> implements Queue<E> {
 
     if (_queue.contains(value)) {
       E? oldElement;
-      final newQueue = ListQueue<E>(fixedCapacity);
-      for (final e in _queue) {
+      final length = _queue.length;
+      for (int i = 0; i < length; i++) {
+        final e = _queue.removeFirst();
         if (e == value) {
           oldElement = e;
-          newQueue.add(value);
+          _queue.addLast(value);
         } else {
-          newQueue.add(e);
+          _queue.addLast(e);
         }
       }
-      _queue = newQueue;
       return oldElement;
     } else {
       if (atFirst) {

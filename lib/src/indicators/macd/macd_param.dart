@@ -112,7 +112,7 @@ final class MACDParam extends Equatable {
   static MACDHistogramState _parseHistogramState(
       Map<String, dynamic> histogram, List<String> path, Color defaultColor, HistogramStyle defaultStyle) {
     dynamic current = histogram;
-    for (String key in path) {
+    for (final String key in path) {
       if (current is Map<String, dynamic> && current.containsKey(key)) {
         current = current[key];
       } else {
@@ -122,7 +122,7 @@ final class MACDParam extends Equatable {
 
     if (current is Map<String, dynamic>) {
       return MACDHistogramState(
-        color: Color(int.tryParse(current['color']?.toString() ?? '0xff4caf50') ?? defaultColor.value),
+        color: Color(int.tryParse(current['color']?.toString() ?? '0xff4caf50') ?? defaultColor.toARGB32()),
         style: HistogramStyle.fromString(current['style']?.toString() ?? 'solid'),
       );
     }

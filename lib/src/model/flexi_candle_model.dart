@@ -12,11 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import 'dart:math' as math;
+
 import 'package:decimal/decimal.dart';
 import 'package:flexi_formatter/flexi_formatter.dart';
 
 import '../types.dart';
 import '../utils/convert_util.dart' show parseDecimal, parseDouble;
+import 'candle_slot_store.dart';
 import 'flexi_num.dart';
 import 'time_interval.dart';
 
@@ -245,6 +248,8 @@ extension type FlexiCandleModel._(
   /// 当前数据槽位数量
   int get slotCount => _m.slots.length;
 
+  bool get hasColumnarSlots => _m.slots is CandleSlotRow;
+
   /// 获取指定槽位的指标数据
   ///
   /// [index] 数据槽位索引
@@ -373,14 +378,15 @@ extension type FlexiCandleModel._(
     }
   }
 
-  /// 重建 slots 到新容量
+  /// 重建 slots 到新容量。
   ///
-  /// 如果当前 slots.length 已满足 [newCount]，返回自身；
-  /// 否则创建新的固定长度 List，拷贝旧数据，返回新实例。
+  /// 如果当前 slots.length 等于 [newCount]，返回自身；否则创建新的固定长度 List，
+  /// 拷贝两者重叠范围内的数据，返回新实例。
   FlexiCandleModel rebuildSlots(int newCount) {
-    if (_m.slots.length >= newCount) return this;
+    if (_m.slots.length == newCount) return this;
     final newSlots = List<Object?>.filled(newCount, null, growable: false);
-    for (int i = 0; i < _m.slots.length; i++) {
+    final copyCount = math.min(_m.slots.length, newCount);
+    for (int i = 0; i < copyCount; i++) {
       newSlots[i] = _m.slots[i];
     }
     return FlexiCandleModel._((
@@ -394,6 +400,21 @@ extension type FlexiCandleModel._(
       tc: _m.tc,
       cfm: _m.cfm,
       slots: newSlots,
+    ));
+  }
+
+  FlexiCandleModel bindSlots(List<Object?> slots) {
+    return FlexiCandleModel._((
+      ts: ts,
+      o: _m.o,
+      h: _m.h,
+      l: _m.l,
+      c: _m.c,
+      v: _m.v,
+      tn: _m.tn,
+      tc: _m.tc,
+      cfm: _m.cfm,
+      slots: slots,
     ));
   }
 

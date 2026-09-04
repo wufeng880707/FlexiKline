@@ -113,23 +113,16 @@ class SmartPopupPositioner extends StatelessWidget {
       builder: (context, constraints) {
         final screenSize = MediaQuery.of(context).size;
 
-        // 计算最佳位置
-        double? left;
-        double? right;
-
         // 判断是否有足够空间显示在右侧
         final hasRightSpace = popupWidth <= screenSize.width - 32.r;
 
-        if (hasRightSpace) {
-          // 优先左对齐
-          left = offset.dx;
-        } else {
-          // 空间不够时居中
-          left = (screenSize.width - popupWidth.r) / 2 - 16.r;
-        }
+        // 优先左对齐，空间不够时居中
+        final left = hasRightSpace
+            ? offset.dx
+            : (screenSize.width - popupWidth.r) / 2 - 16.r;
 
         return Transform.translate(
-          offset: Offset(left ?? 0, 0),
+          offset: Offset(left, 0),
           child: Container(
             constraints: BoxConstraints(
               maxWidth: screenSize.width - 32.r,

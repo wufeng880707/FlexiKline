@@ -85,6 +85,7 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
 
   /// Latest Price ///
   Timer? _lastPriceCountDownTimer;
+  bool _lastPriceCountDownActive = true;
   @protected
   void markRepaintLastPrice({bool latestPriceUpdated = false}) {
     // 最新价已更新, 且首根蜡烛在可视区域内.
@@ -105,6 +106,7 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
   void markRepaintChart({bool reset = false}) {
     _reset = _reset || reset;
     _markRepaintChart();
+    if (reset) markRepaintBusinessOverlayGeometry();
   }
 
   @override
@@ -112,14 +114,35 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
 
   @protected
   void startLastPriceCountDownTimer() {
+    if (!_lastPriceCountDownActive) return;
     _lastPriceCountDownTimer?.cancel();
     markRepaintLastPrice();
     _lastPriceCountDownTimer = Timer.periodic(
       const Duration(seconds: 1),
       (timer) {
+        if (!_lastPriceCountDownActive) {
+          timer.cancel();
+          if (identical(_lastPriceCountDownTimer, timer)) {
+            _lastPriceCountDownTimer = null;
+          }
+          return;
+        }
         markRepaintLastPrice();
       },
     );
+  }
+
+  void setLastPriceCountDownActive(bool active) {
+    if (_lastPriceCountDownActive == active) return;
+    _lastPriceCountDownActive = active;
+    if (!active) {
+      _lastPriceCountDownTimer?.cancel();
+      _lastPriceCountDownTimer = null;
+      return;
+    }
+    if (settingConfig.autoStartLastPriceCountDownTimer) {
+      startLastPriceCountDownTimer();
+    }
   }
 
   DateTime _lastPaintTime = DateTime.now();
@@ -260,6 +283,7 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
     }
 
     double dyDelta;
+    bool geometryChanged = false;
     if (data.isMove && (dyDelta = data.dyDelta) != 0) {
       final newPadding = mainPadding.copyWith(
         top: mainPadding.top + dyDelta,
@@ -269,12 +293,14 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
         return;
       }
 
-      changed = mainPaintObject.doUpdateLayout(padding: newPadding) || changed;
+      geometryChanged = mainPaintObject.doUpdateLayout(padding: newPadding);
+      changed = geometryChanged || changed;
     }
 
     if (changed) {
       markRepaintChart();
       markRepaintDraw();
+      markRepaintBusinessOverlayGeometry();
     } else if (smoothFactor < 1.0) {
       // offset 被 clamp 未变化时, 仍需触发重绘以继续 smoothMinMax 收敛
       markRepaintChart();
@@ -351,6 +377,7 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
 
     markRepaintChart();
     markRepaintDraw();
+    markRepaintBusinessOverlayGeometry();
   }
 
   // 蜡烛图缩放结束
@@ -417,6 +444,7 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
     if (changed) {
       markRepaintChart();
       markRepaintDraw();
+      markRepaintBusinessOverlayGeometry();
     }
   }
 

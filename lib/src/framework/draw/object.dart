@@ -92,6 +92,15 @@ class OverlayObject implements Comparable<OverlayObject> {
 abstract class DrawStateObject extends OverlayObject with DrawConfigMixin {
   DrawStateObject(super.overlay, super.config);
 
+  _DrawPointsGeometryCacheKey? _pointsGeometryCacheKey;
+
+  @visibleForTesting
+  bool get hasPointsGeometryCache => _pointsGeometryCacheKey != null;
+
+  void invalidatePointsGeometryCache() {
+    _pointsGeometryCacheKey = null;
+  }
+
   @protected
   void didChangeTheme(IFlexiKlineTheme theme) {}
 
@@ -108,6 +117,9 @@ abstract class DrawStateObject extends OverlayObject with DrawConfigMixin {
   bool _moving = false;
   bool get moving => _moving;
   void setMoveing(bool isMoving) {
+    if (_moving != isMoving) {
+      invalidatePointsGeometryCache();
+    }
     _moving = isMoving;
   }
 
@@ -116,6 +128,7 @@ abstract class DrawStateObject extends OverlayObject with DrawConfigMixin {
     final index = p.index;
     assert(index >= 0 && index < steps, 'point is invalid');
     assert(points[index] == null, 'The points[$index] is not empyt!');
+    invalidatePointsGeometryCache();
     points[index] = p;
 
     if (index + 1 >= steps) {
@@ -130,6 +143,7 @@ abstract class DrawStateObject extends OverlayObject with DrawConfigMixin {
     final index = pointer!.index;
     assert(index >= 0 && index < steps, 'point is invalid');
     assert(points[index] != null, 'The points[$index] is not empyt!');
+    invalidatePointsGeometryCache();
     points[index] = pointer;
     _pointer = null;
     _moving = false;
@@ -230,12 +244,28 @@ abstract class DrawObject<T extends Overlay> extends DrawStateObject with DrawOb
   /// 初始化所有绘制点坐标
   @override
   bool initPoints(DrawContext context) {
+    final cacheKey = _DrawPointsGeometryCacheKey.build(context, points);
+    if (cacheKey == null) {
+      invalidatePointsGeometryCache();
+      return false;
+    }
+    if (_pointsGeometryCacheKey == cacheKey && points.every((point) => point?.offset.isFinite == true)) {
+      return true;
+    }
+
     for (final point in points) {
-      if (point == null) return false;
+      if (point == null) {
+        invalidatePointsGeometryCache();
+        return false;
+      }
       final offset = context.calculateDrawPointOffset(point);
-      if (offset == null) return false;
+      if (offset == null) {
+        invalidatePointsGeometryCache();
+        return false;
+      }
       point._offset = offset;
     }
+    _pointsGeometryCacheKey = cacheKey;
     return true;
   }
 
@@ -243,6 +273,7 @@ abstract class DrawObject<T extends Overlay> extends DrawStateObject with DrawOb
   /// 实现类中通过此接口控制每一个point的offset位置校正.
   @override
   void onUpdateDrawPoint(Point point, Offset offset) {
+    invalidatePointsGeometryCache();
     point._offset = offset;
   }
 
@@ -303,7 +334,114 @@ abstract class DrawObject<T extends Overlay> extends DrawStateObject with DrawOb
   @mustCallSuper
   void dispose() {
     _cleanTmpConfig();
+    invalidatePointsGeometryCache();
     _pointer = null;
     _moving = false;
+  }
+}
+
+final class _DrawPointsGeometryCacheKey {
+  const _DrawPointsGeometryCacheKey({
+    required this.canvasRect,
+    required this.mainRect,
+    required this.timeRect,
+    required this.candleWidthHalf,
+    required this.dataLength,
+    required this.dataStart,
+    required this.dataEnd,
+    required this.firstTs,
+    required this.lastTs,
+    required this.leftTs,
+    required this.centerTs,
+    required this.rightTs,
+    required this.topValue,
+    required this.bottomValue,
+    required this.pointsHash,
+  });
+
+  static _DrawPointsGeometryCacheKey? build(DrawContext context, List<Point?> points) {
+    var pointsHash = points.length;
+    for (final point in points) {
+      if (point == null) return null;
+      pointsHash = Object.hash(pointsHash, point.index, point.ts, point.value);
+    }
+
+    final mainRect = context.mainRect;
+    final data = context.klineData;
+    return _DrawPointsGeometryCacheKey(
+      canvasRect: context.canvasRect,
+      mainRect: mainRect,
+      timeRect: context.timeRect,
+      candleWidthHalf: context.candleWidthHalf,
+      dataLength: data.length,
+      dataStart: data.start,
+      dataEnd: data.end,
+      firstTs: data.latest?.ts,
+      lastTs: data.get(data.length - 1)?.ts,
+      leftTs: context.dxToTimestamp(mainRect.left),
+      centerTs: context.dxToTimestamp(mainRect.center.dx),
+      rightTs: context.dxToTimestamp(mainRect.right),
+      topValue: context.dyToValue(mainRect.top),
+      bottomValue: context.dyToValue(mainRect.bottom),
+      pointsHash: pointsHash,
+    );
+  }
+
+  final Rect canvasRect;
+  final Rect mainRect;
+  final Rect timeRect;
+  final double candleWidthHalf;
+  final int dataLength;
+  final int dataStart;
+  final int dataEnd;
+  final int? firstTs;
+  final int? lastTs;
+  final int? leftTs;
+  final int? centerTs;
+  final int? rightTs;
+  final FlexiNum? topValue;
+  final FlexiNum? bottomValue;
+  final int pointsHash;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        other is _DrawPointsGeometryCacheKey &&
+            canvasRect == other.canvasRect &&
+            mainRect == other.mainRect &&
+            timeRect == other.timeRect &&
+            candleWidthHalf == other.candleWidthHalf &&
+            dataLength == other.dataLength &&
+            dataStart == other.dataStart &&
+            dataEnd == other.dataEnd &&
+            firstTs == other.firstTs &&
+            lastTs == other.lastTs &&
+            leftTs == other.leftTs &&
+            centerTs == other.centerTs &&
+            rightTs == other.rightTs &&
+            topValue == other.topValue &&
+            bottomValue == other.bottomValue &&
+            pointsHash == other.pointsHash;
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      canvasRect,
+      mainRect,
+      timeRect,
+      candleWidthHalf,
+      dataLength,
+      dataStart,
+      dataEnd,
+      firstTs,
+      lastTs,
+      leftTs,
+      centerTs,
+      rightTs,
+      topValue,
+      bottomValue,
+      pointsHash,
+    );
   }
 }

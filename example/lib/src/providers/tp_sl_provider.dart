@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flexi_kline/flexi_kline.dart';
-import 'package:flutter/foundation.dart';
 
 /// 持仓数据管理
 ///
@@ -109,9 +108,5 @@ List<PositionData> createTestPositions(KlineData klineData) {
     ),
   ];
 
-  debugPrint(
-    '[Position] 生成 ${positions.length} 笔模拟持仓 '
-    '(当前价: $currentPrice)',
-  );
   return positions;
 }

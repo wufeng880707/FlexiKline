@@ -16,7 +16,6 @@ import 'dart:math' as math;
 
 import 'package:flexi_formatter/date_time.dart' show TimeUnit;
 import 'package:flexi_kline/flexi_kline.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show EdgeInsets;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -34,16 +33,7 @@ class AppProviderObserver extends ProviderObserver {
     Object? previousValue,
     Object? newValue,
     ProviderContainer container,
-  ) async {
-    if (kDebugMode) {
-      // 如果未指定名字, 或名字以下划线开头, 不打印日志.
-      if (provider.name == null || provider.name!.startsWith('_')) return;
-      debugPrint('PROVIDER    : ${provider.name ?? '<NO NAME>'}\n'
-          '  Type      : ${provider.runtimeType}\n'
-          '  Old value : $previousValue\n'
-          '  New value : $newValue');
-    }
-  }
+  ) async {}
 }
 
 final defLogger = Logger(
@@ -97,13 +87,14 @@ class LoggerImpl implements IFlexiLogger {
 }
 
 class LogPrintImpl implements IFlexiLogger {
-  const LogPrintImpl({
+  LogPrintImpl({
     this.tag,
     this.debug = false,
-  });
+  }) : _delegate = LoggerImpl(tag: tag, debug: debug);
 
   final String? tag;
   final bool debug;
+  final LoggerImpl _delegate;
 
   @override
   bool get debugMode => debug;
@@ -115,22 +106,22 @@ class LogPrintImpl implements IFlexiLogger {
     String msg, {
     Object? error,
     StackTrace? stackTrace,
-  }) {
-    final levelLabel = switch (level) {
-      FlexiLogLevel.debug => 'Debug',
-      FlexiLogLevel.info => 'Info',
-      FlexiLogLevel.warn => 'Warn',
-      FlexiLogLevel.error => 'Error',
-    };
-    final prefix = this.tag == null ? 'zp:::$levelLabel [$tag]' : 'zp:::$levelLabel ${this.tag}[$tag]';
-    debugPrint('$prefix\t$msg');
-  }
+  }) =>
+      _delegate.log(
+        level,
+        tag,
+        msg,
+        error: error,
+        stackTrace: stackTrace,
+      );
 }
 
 extension KlineThemeUiExt on IFlexiKlineTheme {
-  double get scale => math.min(ScreenUtil().scaleWidth, ScreenUtil().scaleHeight);
+  double get scale =>
+      math.min(ScreenUtil().scaleWidth, ScreenUtil().scaleHeight);
   double get normalTextSize => ScreenUtil().setSp(defaultTextSize);
-  EdgeInsets get mainIndicatorPadding => EdgeInsets.only(top: 20 * scale, bottom: 20 * scale);
+  EdgeInsets get mainIndicatorPadding =>
+      EdgeInsets.only(top: 20 * scale, bottom: 20 * scale);
   double get mainIndicatorHeight => 300.r;
   double get subIndicatorHeight => 100.r;
   EdgeInsets get tipsPadding => EdgeInsets.only(left: 8 * scale);

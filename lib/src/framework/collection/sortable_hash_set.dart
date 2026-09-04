@@ -96,12 +96,7 @@ final class SortableHashSet<E> with SetMixin<E> {
   }
 
   @override
-  E? lookup(Object? element) {
-    for (final e in _set) {
-      if (e == element) return e;
-    }
-    return null;
-  }
+  E? lookup(Object? element) => _set.lookup(element);
 
   @override
   bool remove(Object? value) {

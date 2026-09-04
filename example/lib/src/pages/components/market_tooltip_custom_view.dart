@@ -84,7 +84,7 @@ class MarketTooltipCustomView extends ConsumerWidget {
             ),
             alignment: AlignmentDirectional.centerStart,
             decoration: BoxDecoration(
-              color: marketBg?.withOpacity(0.1),
+              color: marketBg?.withValues(alpha: 0.1),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

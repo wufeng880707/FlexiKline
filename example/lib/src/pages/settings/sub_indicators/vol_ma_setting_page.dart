@@ -111,7 +111,6 @@ class _VolMASettingPageState
         _currentParam = _defaultParam;
       }
     } catch (e) {
-      debugPrint('获取VOLMA配置失败: $e');
       _currentParam = _defaultParam;
       _enabled = false;
     }
@@ -510,11 +509,8 @@ class _VolMASettingPageState
         );
         await controller.saveAndSetSubIndicator(newIndicator,
             enabled: _enabled);
-        debugPrint('VOLMA指标参数已更新');
       }
-    } catch (e) {
-      debugPrint('保存VOLMA设置失败: $e');
-    }
+    } catch (_) {}
   }
 
   @override

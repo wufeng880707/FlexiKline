@@ -184,9 +184,24 @@ final class OverlayDrawObjectManager with FlexiLog {
   bool removeDrawObject(DrawObject object) {
     object.dispose();
     final removed = _overlayObjectList.remove(object);
-    // configuration.delDrawOverlay(_instId, object._overlay);
-    configuration.saveDrawOverlayList(_instId, _overlayObjectList.map((e) => e._overlay));
+    if (removed) {
+      storeDrawOverlaysConfig();
+    }
     return removed;
+  }
+
+  int removeDrawObjects(Iterable<DrawObject> objects) {
+    var removedCount = 0;
+    for (final object in objects) {
+      final removed = _overlayObjectList.remove(object);
+      if (!removed) continue;
+      object.dispose();
+      removedCount++;
+    }
+    if (removedCount > 0) {
+      storeDrawOverlaysConfig();
+    }
+    return removedCount;
   }
 
   void resetObjectListSort() => _overlayObjectList.resetSort();

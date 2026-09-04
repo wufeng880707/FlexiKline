@@ -34,6 +34,10 @@ Duration get refreshInterval {
   return _refreshInerval ??= Duration(microseconds: (1e6 / currentFps).round());
 }
 
+void _scheduleNextFrame(void Function() callback) {
+  SchedulerBinding.instance.scheduleFrameCallback((_) => callback());
+}
+
 /// 防抖
 /// 避免高频事件的重复触发，通常用于用户主动触发的场景，需要等待用户停止操作后再执行逻辑。
 /// [delay] 指定时长
@@ -169,6 +173,92 @@ FutureOr<void> Function(T1, T2, T3) tripleThrottle<T1, T2, T3>(
   return callback;
 }
 
+FutureOr<void> Function() throttleOnFrame(FutureOr<void> Function() func) {
+  var scheduled = false;
+  return () {
+    if (scheduled) return;
+    scheduled = true;
+    _scheduleNextFrame(() {
+      scheduled = false;
+    });
+    func();
+  };
+}
+
+FutureOr<void> Function(T) unaryThrottleOnFrame<T>(FutureOr<void> Function(T) func) {
+  var scheduled = false;
+  (T,)? latest;
+  void callback(T arg) {
+    if (!scheduled) {
+      latest = null;
+      scheduled = true;
+      _scheduleNextFrame(() {
+        scheduled = false;
+        final trailing = latest;
+        if (trailing != null) {
+          latest = null;
+          callback(trailing.$1);
+        }
+      });
+      func(arg);
+    } else {
+      latest = (arg,);
+    }
+  }
+
+  return callback;
+}
+
+FutureOr<void> Function(T1, T2) binaryThrottleOnFrame<T1, T2>(FutureOr<void> Function(T1, T2) func) {
+  var scheduled = false;
+  (T1, T2)? latest;
+  void callback(T1 arg1, T2 arg2) {
+    if (!scheduled) {
+      latest = null;
+      scheduled = true;
+      _scheduleNextFrame(() {
+        scheduled = false;
+        final trailing = latest;
+        if (trailing != null) {
+          latest = null;
+          callback(trailing.$1, trailing.$2);
+        }
+      });
+      func(arg1, arg2);
+    } else {
+      latest = (arg1, arg2);
+    }
+  }
+
+  return callback;
+}
+
+FutureOr<void> Function(T1, T2, T3) tripleThrottleOnFrame<T1, T2, T3>(
+  FutureOr<void> Function(T1, T2, T3) func,
+) {
+  var scheduled = false;
+  (T1, T2, T3)? latest;
+  void callback(T1 arg1, T2 arg2, T3 arg3) {
+    if (!scheduled) {
+      latest = null;
+      scheduled = true;
+      _scheduleNextFrame(() {
+        scheduled = false;
+        final trailing = latest;
+        if (trailing != null) {
+          latest = null;
+          callback(trailing.$1, trailing.$2, trailing.$3);
+        }
+      });
+      func(arg1, arg2, arg3);
+    } else {
+      latest = (arg1, arg2, arg3);
+    }
+  }
+
+  return callback;
+}
+
 extension FlexiKlineFunctionExt on FutureOr<void> Function() {
   FutureOr<void> Function() debounce([Duration delay = defaultDebounceTime]) {
     Timer? timer;
@@ -188,15 +278,7 @@ extension FlexiKlineFunctionExt on FutureOr<void> Function() {
     };
   }
 
-  FutureOr<void> Function() get throttleOnFps {
-    Timer? timer;
-    return () {
-      if (timer == null || !timer!.isActive) {
-        timer = Timer(refreshInterval, () => timer = null);
-        call();
-      }
-    };
-  }
+  FutureOr<void> Function() get throttleOnFps => throttleOnFrame(this);
 }
 
 extension FlexiKlineUnaryFunctionExt<T> on FutureOr<void> Function(T) {
@@ -204,7 +286,7 @@ extension FlexiKlineUnaryFunctionExt<T> on FutureOr<void> Function(T) {
     return unaryDebounce(this, delay);
   }
 
-  FutureOr<void> Function(T) get throttleOnFps => unaryThrottle(this, refreshInterval);
+  FutureOr<void> Function(T) get throttleOnFps => unaryThrottleOnFrame(this);
   FutureOr<void> Function(T) throttle([Duration delay = defaultThrottleTime]) {
     return unaryThrottle(this, delay);
   }
@@ -215,7 +297,7 @@ extension FlexiKlineBinaryFunctionExt<T1, T2> on FutureOr<void> Function(T1, T2)
     return binaryDebounce(this, delay);
   }
 
-  FutureOr<void> Function(T1, T2) get throttleOnFps => binaryThrottle(this, refreshInterval);
+  FutureOr<void> Function(T1, T2) get throttleOnFps => binaryThrottleOnFrame(this);
   FutureOr<void> Function(T1, T2) throttle([Duration delay = defaultThrottleTime]) {
     return binaryThrottle(this, delay);
   }
@@ -226,7 +308,7 @@ extension FlexiKlineTripleFunctionExt<T1, T2, T3> on FutureOr<void> Function(T1,
     return tripleDebounce(this, delay);
   }
 
-  FutureOr<void> Function(T1, T2, T3) get throttleOnFps => tripleThrottle(this, refreshInterval);
+  FutureOr<void> Function(T1, T2, T3) get throttleOnFps => tripleThrottleOnFrame(this);
   FutureOr<void> Function(T1, T2, T3) throttle([Duration delay = defaultThrottleTime]) {
     return tripleThrottle(this, delay);
   }

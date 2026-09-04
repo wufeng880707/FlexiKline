@@ -302,9 +302,7 @@ class _KDJSettingPageState
         await controller.saveAndSetSubIndicator(newIndicator,
             enabled: _enabled);
       }
-    } catch (e) {
-      debugPrint('保存KDJ设置失败: $e');
-    }
+    } catch (_) {}
   }
 
   @override

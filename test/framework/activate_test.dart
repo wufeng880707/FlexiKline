@@ -195,9 +195,19 @@ void main() {
               );
             }
 
-            // 验证：computedDataCapacity 不变
-            expect(manager.computedDataCapacity, equals(computedDataCapacityBefore),
-                reason: 'run#$run: remove 后 computedDataCapacity 应保持不变');
+            // 验证：computedDataCapacity 仍覆盖所有存活 slot，且尾部空 slot 可收缩
+            expect(
+              manager.computedDataCapacity,
+              lessThanOrEqualTo(computedDataCapacityBefore),
+              reason: 'run#$run: remove 后 computedDataCapacity 不应增大',
+            );
+            for (final entry in slotSnapshot.entries) {
+              expect(
+                manager.computedDataCapacity,
+                greaterThan(entry.value),
+                reason: 'run#$run: remove 后 computedDataCapacity 必须覆盖 ${entry.key} 的 slot ${entry.value}',
+              );
+            }
 
             // 验证：缓存不变（重新 add 应成功）
             for (final key in removeMainKeys) {

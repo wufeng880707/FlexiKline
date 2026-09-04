@@ -20,19 +20,11 @@ mixin VolumeDataMixin<T extends VolumeIndicator> on IndicatorCalculationScope<T>
   MinMax? calculateVolMinmax({
     int? start,
     int? end,
-  }) {
-    start ??= klineData.start;
-    end ??= klineData.end;
-    if (!klineData.checkStartAndEnd(start, end)) return null;
-
-    var m = klineData.list[end - 1];
-    FlexiNum minVol = m.vol;
-    FlexiNum maxVol = m.vol;
-    for (int i = end - 2; i >= start; i--) {
-      m = klineData.list[i];
-      maxVol = m.vol > maxVol ? m.vol : maxVol;
-      minVol = m.vol < minVol ? m.vol : minVol;
-    }
-    return MinMax(max: maxVol, min: minVol);
-  }
+  }) =>
+      calculateValueMinmax(
+        klineData,
+        valueOf: (m) => m.vol,
+        start: start,
+        end: end,
+      );
 }

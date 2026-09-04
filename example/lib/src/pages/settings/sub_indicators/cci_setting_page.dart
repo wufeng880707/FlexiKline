@@ -493,9 +493,7 @@ class _CCISettingPageState
         await controller.saveAndSetSubIndicator(newIndicator,
             enabled: _enabled);
       }
-    } catch (e) {
-      debugPrint('保存CCI设置失败: $e');
-    }
+    } catch (_) {}
   }
 
   @override

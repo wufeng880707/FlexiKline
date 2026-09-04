@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flexi_kline/flexi_kline.dart';
-import 'package:flutter/foundation.dart';
 
 /// 委托订单数据管理
 ///
@@ -90,9 +89,5 @@ List<PendingOrderData> createTestPendingOrders(KlineData klineData) {
     ));
   }
 
-  debugPrint(
-    '[PendingOrder] 生成 ${orders.length} 笔模拟委托订单 '
-    '(当前价: $currentPrice)',
-  );
   return orders;
 }

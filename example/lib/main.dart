@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// import 'package:device_preview/device_preview.dart';
 // import 'package:flutter/foundation.dart';
 
 import 'package:flutter/material.dart';
@@ -41,10 +40,7 @@ void main() async {
   const polygonApiKey = String.fromEnvironment('POLYGON_API_KEY');
   if (polygonApiKey.isNotEmpty) {
     initPolygonHttpClient(apiKey: polygonApiKey);
-  } else {
-    debugPrint('未配置 POLYGON_API_KEY，Polygon 数据源不可用。'
-        '运行时请使用 --dart-define=POLYGON_API_KEY=your_key 注入。');
-  }
+  } else {}
 
   runApp(ProviderScope(
     overrides: [

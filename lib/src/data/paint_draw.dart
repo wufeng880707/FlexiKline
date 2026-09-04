@@ -62,7 +62,7 @@ mixin PaintDrawData on BaseData {
       final index = indexValue.truncate();
       final patch = indexValue - index;
 
-      int i = _indexAtOrBeforeDesc(ts) ?? 0;
+      final int i = _indexAtOrBeforeDesc(ts) ?? 0;
       return i + patch;
     }
   }

@@ -62,7 +62,6 @@ class _SubSARSettingPageState
         _currentParam = const SARParam();
       }
     } catch (e) {
-      debugPrint('获取SAR配置失败: $e');
       _currentParam = const SARParam();
       _enabled = false;
     }
@@ -225,9 +224,7 @@ class _SubSARSettingPageState
         await controller.saveAndSetSubIndicator(newIndicator,
             enabled: _enabled);
       }
-    } catch (e) {
-      debugPrint('保存SAR设置失败: $e');
-    }
+    } catch (_) {}
   }
 
   @override

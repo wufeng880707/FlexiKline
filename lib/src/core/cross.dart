@@ -89,6 +89,8 @@ mixin CrossBinding on KlineBindingBase, SettingBinding {
     } else {
       _crossOffsetNotifier.value = null;
       _tooltipStableContentWidth = null;
+      _tooltipInfoCache = null;
+      _tooltipLabelsCache = null;
     }
     _clearTooltipHitTestData();
   }
@@ -97,6 +99,9 @@ mixin CrossBinding on KlineBindingBase, SettingBinding {
 
   /// 当前 crossing 会话内观测到的最大 Tooltip 内容区宽度（不含 padding）。
   double? _tooltipStableContentWidth;
+
+  _TooltipInfoCache? _tooltipInfoCache;
+  Map<TooltipLabel, String>? _tooltipLabelsCache;
 
   void _clearTooltipHitTestData() {
     _tooltipTapTargets.clear();
@@ -239,28 +244,7 @@ mixin CrossBinding on KlineBindingBase, SettingBinding {
     final prev = klineData.get(index + 1);
     if (model == null) return;
 
-    /// 准备数据
-    // 1. 使用定制接口生成TooltipInfoList.
-    List<TooltipInfo>? tooltipInfoList;
-    if (onCrossCustomTooltip != null) {
-      tooltipInfoList = onCrossCustomTooltip!(model, prev: prev);
-    }
-
-    if (tooltipInfoList == null) {
-      Map<TooltipLabel, String>? tooltipLabels;
-      // 2. 使用定制多语言TooltipLabels生成TooltipInfoList
-      if (onCrossI18nTooltipLabels != null) {
-        tooltipLabels = onCrossI18nTooltipLabels!.call();
-      }
-      // 3. 使用FlexiKline内置(默认En)的Labels生成TooltipInfoList
-      tooltipLabels ??= defaultTooltipLabels;
-
-      tooltipInfoList = generateTooltipInfoListByLabels(
-        tooltipLabels,
-        model: model,
-        pre: prev,
-      );
-    }
+    final tooltipInfoList = _resolveTooltipInfoList(index, model, prev);
 
     if (tooltipInfoList.isEmpty) return;
     final list = tooltipInfoList;
@@ -329,6 +313,47 @@ mixin CrossBinding on KlineBindingBase, SettingBinding {
   /// TooltipLabels多语言回调
   /// 当未实现此接口或定制返回为null: 将使用[defaultTooltipLabels]默认英文Tooltip.
   OnCrossI18nTooltipLabels? onCrossI18nTooltipLabels;
+
+  List<TooltipInfo> _resolveTooltipInfoList(
+    int index,
+    FlexiCandleModel model,
+    FlexiCandleModel? prev,
+  ) {
+    final custom = onCrossCustomTooltip?.call(model, prev: prev);
+    if (custom != null) return custom;
+
+    final tooltipLabels = onCrossI18nTooltipLabels == null
+        ? defaultTooltipLabels
+        : (_tooltipLabelsCache ??= onCrossI18nTooltipLabels!.call() ?? defaultTooltipLabels);
+    final cache = _tooltipInfoCache;
+    if (cache != null &&
+        cache.matches(
+          dataKey: klineData.key,
+          index: index,
+          modelTs: model.ts,
+          prevTs: prev?.ts,
+          precision: klineData.precision,
+          labels: tooltipLabels,
+        )) {
+      return cache.tooltipInfoList;
+    }
+
+    final tooltipInfoList = generateTooltipInfoListByLabels(
+      tooltipLabels,
+      model: model,
+      pre: prev,
+    );
+    _tooltipInfoCache = _TooltipInfoCache(
+      dataKey: klineData.key,
+      index: index,
+      modelTs: model.ts,
+      prevTs: prev?.ts,
+      precision: klineData.precision,
+      labels: Map<TooltipLabel, String>.of(tooltipLabels),
+      tooltipInfoList: tooltipInfoList,
+    );
+    return tooltipInfoList;
+  }
 
   /// 根据TooltipLabels生成TooltipInfoList.
   List<TooltipInfo> generateTooltipInfoListByLabels(
@@ -424,6 +449,42 @@ mixin CrossBinding on KlineBindingBase, SettingBinding {
       }
     }
     return false;
+  }
+}
+
+class _TooltipInfoCache {
+  const _TooltipInfoCache({
+    required this.dataKey,
+    required this.index,
+    required this.modelTs,
+    required this.prevTs,
+    required this.precision,
+    required this.labels,
+    required this.tooltipInfoList,
+  });
+
+  final String dataKey;
+  final int index;
+  final int modelTs;
+  final int? prevTs;
+  final int precision;
+  final Map<TooltipLabel, String> labels;
+  final List<TooltipInfo> tooltipInfoList;
+
+  bool matches({
+    required String dataKey,
+    required int index,
+    required int modelTs,
+    required int? prevTs,
+    required int precision,
+    required Map<TooltipLabel, String> labels,
+  }) {
+    return this.dataKey == dataKey &&
+        this.index == index &&
+        this.modelTs == modelTs &&
+        this.prevTs == prevTs &&
+        this.precision == precision &&
+        mapEquals(this.labels, labels);
   }
 }
 

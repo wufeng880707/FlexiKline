@@ -16,7 +16,7 @@ part of 'boll.dart';
 
 @visibleForTesting
 extension CandleBollExt on FlexiCandleModel {
-  List<FlexiNum?>? bollList(int dataIndex) => getList<FlexiNum>(dataIndex);
+  List<FlexiNum?>? bollList(int dataIndex) => getTypedSlotList<FlexiNum>(dataIndex);
 
   FlexiNum? bollMb(int dataIndex) {
     final list = bollList(dataIndex);

@@ -127,7 +127,6 @@ class _EMASettingPageState
         _currentParam = _defaultParam;
       }
     } catch (e) {
-      debugPrint('获取EMA配置失败: $e');
       _currentParam = _defaultParam;
       _enabled = false;
     }
@@ -399,11 +398,8 @@ class _EMASettingPageState
         );
         await controller.saveAndSetMainIndicator(newIndicator,
             enabled: _enabled);
-        debugPrint('EMA指标参数已更新');
       }
-    } catch (e) {
-      debugPrint('保存EMA设置失败: $e');
-    }
+    } catch (_) {}
   }
 
   @override

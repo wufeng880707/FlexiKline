@@ -131,12 +131,8 @@ mixin KlinePageDataUpdateMixin<T extends ConsumerStatefulWidget>
   void onTapTimerBar(ITimeInterval interval) {
     try {
       req = req.copyWith(interval: interval);
-      print('copyWith 执行成功');
       setState(() {});
       initKlineData(req);
-      print('initKlineData 执行成功');
-    } catch (e, stack) {
-      print('copyWith 或 initKlineData 抛异常: $e\n$stack');
-    }
+    } catch (_) {}
   }
 }

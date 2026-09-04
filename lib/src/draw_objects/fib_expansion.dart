@@ -127,7 +127,7 @@ class FibExpansionDrawObject extends DrawObject {
     final txtHeightOffset = fibText.areaHeight / 2;
     final txtOffsetDx = dxLen >= 0 ? A.dx : B.dx;
 
-    for (var rate in fibRates) {
+    for (final rate in fibRates) {
       final dy = B.dy + dyLen * rate;
       start = Offset(B.dx, dy);
       end = Offset(B.dx - dxLen, dy);

@@ -29,16 +29,22 @@ part of 'indicator.dart';
 abstract class Indicator<K extends IIndicatorKey> {
   Indicator({
     required this.key,
-    required this.height,
+    required double height,
     required this.padding,
     required this.autoActivate,
     this.paintMode = PaintMode.combine,
     this.zIndex = 0,
-  });
+  }) : _height = height;
 
   final K key;
 
-  double height;
+  double _height;
+  double get height => _height;
+
+  @protected
+  set height(double value) {
+    _height = value;
+  }
 
   final EdgeInsets padding;
 
@@ -173,17 +179,33 @@ abstract class TimeBaseIndicator extends DirectIndicator {
 @FlexiIndicatorSerializable
 class MainPaintObjectIndicator<T extends Indicator<IIndicatorKey>> extends Indicator {
   MainPaintObjectIndicator({
-    required this.size,
+    required Size size,
     required super.padding,
     this.drawBelowTipsArea = false,
     Set<IIndicatorKey>? children,
-  })  : children = children ?? <IIndicatorKey>{},
+  })  : _size = size,
+        children = children ?? <IIndicatorKey>{},
         super(key: mainIndicatorKey, height: size.height, autoActivate: true);
 
-  late Size size;
+  Size _size;
+  Size get size => _size;
+
+  @protected
+  set size(Size value) {
+    _size = value;
+    height = value.height;
+  }
 
   @override
   double get height => size.height;
+
+  @protected
+  @override
+  set height(double value) {
+    super.height = value;
+    _size = Size(_size.width, value);
+  }
+
   final bool drawBelowTipsArea;
 
   /// 当前主区已选中指标集合（由 PaintObjectManager 管理）

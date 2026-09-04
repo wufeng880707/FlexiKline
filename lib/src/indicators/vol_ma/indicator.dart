@@ -104,8 +104,8 @@ class VolMaPaintObject<T extends VolMaIndicator> extends ComputedPaintObject<T>
   void paintVolumeChart(Canvas canvas, Size size) {
     if (!klineData.canPaintChart) return;
     final list = klineData.list;
-    int start = klineData.start;
-    int end = klineData.end;
+    final int start = klineData.start;
+    final int end = klineData.end;
 
     final offset = startCandleDx - candleWidthHalf;
     final dyBottom = chartRect.bottom;
@@ -150,8 +150,8 @@ class VolMaPaintObject<T extends VolMaIndicator> extends ComputedPaintObject<T>
     final enabledLines = indicator.calcParam.enabledLines;
     if (enabledLines.isEmpty) return;
     final list = klineData.list;
-    int start = klineData.start;
-    int end = (klineData.end + 1).clamp(start, list.length); // 多绘制一根蜡烛
+    final int start = klineData.start;
+    final int end = (klineData.end + 1).clamp(start, list.length); // 多绘制一根蜡烛
 
     final offset = startCandleDx - candleWidthHalf;
     for (int j = 0; j < enabledLines.length; j++) {

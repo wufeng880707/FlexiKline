@@ -72,6 +72,85 @@ void main() {
       final secondDrag = GestureData.pan(const Offset(10, 80));
       expect(controller.onBusinessOverlayDragStart(secondDrag), isTrue);
     });
+
+    test('chart horizontal pan repaints business overlay geometry while overlays exist', () async {
+      final scenario = ControllerScenario(
+        config: FakeFlexiKlineConfiguration(
+          mainIndicatorDefaultSize: const Size(400, 300),
+        ),
+      );
+      addTearDown(scenario.dispose);
+
+      const spec = KlineSpec(
+        symbol: 'BTC-USDT',
+        interval: FlexiTimeInterval(1, TimeUnit.minute),
+        precision: 2,
+      );
+      await scenario.initWithData(
+        spec,
+        await genRandomCandleList(count: 80, interval: spec.interval),
+        canvasWidth: 400,
+      );
+
+      final controller = scenario.controller;
+      controller.addBusinessOverlay(
+        _TestBusinessOverlay(id: 'overlay-1', hitDy: 40),
+      );
+
+      var geometryRepaintCount = 0;
+      controller.repaintBusinessOverlayGeometry.addListener(() {
+        geometryRepaintCount++;
+      });
+
+      final pan = GestureData.pan(const Offset(200, 100))..update(const Offset(220, 100));
+      controller.onChartMove(pan);
+
+      expect(geometryRepaintCount, 1);
+
+      controller.onPanEnd();
+
+      expect(geometryRepaintCount, 2);
+    });
+
+    test('normal state tap on invisible action area selects instead of closing', () async {
+      final scenario = ControllerScenario(
+        config: FakeFlexiKlineConfiguration(
+          mainIndicatorDefaultSize: const Size(400, 300),
+        ),
+      );
+      addTearDown(scenario.dispose);
+
+      const spec = KlineSpec(
+        symbol: 'BTC-USDT',
+        interval: FlexiTimeInterval(1, TimeUnit.minute),
+        precision: 2,
+      );
+      await scenario.initWithData(
+        spec,
+        await genRandomCandleList(count: 20, interval: spec.interval),
+      );
+
+      final controller = scenario.controller;
+      final actions = <BusinessOverlayActionEvent>[];
+      controller
+        ..addBusinessOverlay(
+          _TestBusinessOverlay(
+            id: 'overlay-1',
+            hitDy: 40,
+            hitArea: BusinessOverlayHitArea.close,
+          ),
+        )
+        ..onBusinessOverlayAction = actions.add;
+
+      expect(controller.onBusinessOverlayTap(const Offset(10, 40)), isTrue);
+      expect(controller.businessOverlayState.isEditing, isTrue);
+      expect(controller.businessOverlayState.object?.id, 'overlay-1');
+      expect(actions, isEmpty);
+
+      expect(controller.onBusinessOverlayTap(const Offset(10, 40)), isTrue);
+      expect(actions.single.action, BusinessOverlayAction.close);
+      expect(controller.businessOverlayState.isNormal, isTrue);
+    });
   });
 }
 
@@ -79,12 +158,14 @@ class _TestBusinessOverlay extends BusinessOverlayObject {
   _TestBusinessOverlay({
     required this.id,
     required this.hitDy,
+    this.hitArea = BusinessOverlayHitArea.line,
   });
 
   @override
   final String id;
 
   final double hitDy;
+  final BusinessOverlayHitArea hitArea;
 
   @override
   BusinessOverlayType get type => BusinessOverlayType.pendingOrder;
@@ -97,7 +178,7 @@ class _TestBusinessOverlay extends BusinessOverlayObject {
     if ((position.dy - hitDy).abs() > 1) return null;
     return BusinessOverlayHitResult(
       objectId: id,
-      area: BusinessOverlayHitArea.line,
+      area: hitArea,
     );
   }
 

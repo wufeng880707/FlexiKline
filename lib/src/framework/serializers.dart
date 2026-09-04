@@ -615,6 +615,7 @@ class TextStyleConverter implements JsonConverter<TextStyle, Map<String, dynamic
   @override
   TextStyle fromJson(Map<String, dynamic> json) {
     if (json.isEmpty) return const TextStyle();
+    final decoration = parseTextDecoration(json['decoration']);
     return TextStyle(
       color: parseHexColor(json['color']),
       fontSize: parseDouble(json['fontSize']),
@@ -623,9 +624,11 @@ class TextStyleConverter implements JsonConverter<TextStyle, Map<String, dynamic
       height: parseDouble(json['height']),
       fontWeight: parseFontWeight(json['fontWeight']),
       textBaseline: parseTextBaseline(json['textBaseline']),
-      decoration: parseTextDecoration(json['decoration']),
+      decoration: decoration,
       decorationColor: parseHexColor(json['decorationColor']),
-      decorationStyle: parseTextDecorationStyle(json['decorationStyle']),
+      decorationStyle: decoration == TextDecoration.none && json['decorationStyle'] == null
+          ? null
+          : parseTextDecorationStyle(json['decorationStyle']),
     );
   }
 
@@ -641,7 +644,7 @@ class TextStyleConverter implements JsonConverter<TextStyle, Map<String, dynamic
       'textBaseline': convertTextBaseline(style.textBaseline),
       'decoration': convertTextDecoration(style.decoration),
       'decorationColor': convertHexColor(style.decorationColor),
-      'decorationStyle': style.decorationStyle?.name,
+      'decorationStyle': style.decoration == TextDecoration.none ? null : style.decorationStyle?.name,
     };
   }
 }

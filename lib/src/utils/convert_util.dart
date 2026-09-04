@@ -277,7 +277,7 @@ String convertTextDecoration(
   TextDecoration? decoration, {
   TextDecoration def = TextDecoration.none,
 }) {
-  decoration = def;
+  decoration ??= def;
   switch (decoration) {
     case TextDecoration.none:
       return 'none';

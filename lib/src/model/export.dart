@@ -13,6 +13,7 @@
 // limitations under the License.
 
 export 'candle_model/candle_model.dart';
+export 'candle_slot_store.dart';
 export 'flexi_candle_model.dart';
 export 'flexi_num.dart';
 export 'gesture_data.dart';

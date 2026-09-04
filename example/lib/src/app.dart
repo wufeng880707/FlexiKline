@@ -13,8 +13,6 @@
 // limitations under the License.
 
 import 'package:easy_refresh/easy_refresh.dart';
-import 'package:example/src/repo/polygon_api.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -22,7 +20,6 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 
 import 'i18n.dart';
 import 'providers/instruments_provider.dart';
-import 'repo/okx_api.dart';
 import 'router.dart';
 import 'theme/export.dart';
 import 'utils/device_util.dart';

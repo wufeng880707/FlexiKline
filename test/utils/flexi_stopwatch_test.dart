@@ -16,7 +16,7 @@ import 'package:flexi_kline/flexi_kline.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'base/log_print_impl.dart';
+import '../base/log_print_impl.dart';
 
 void main() {
   test('test Stopwatch', () async {
@@ -25,10 +25,10 @@ void main() {
     stopwatch.start();
     expect(stopwatch.isRunning, true);
 
-    await Future.delayed(Duration(milliseconds: 100));
+    await Future.delayed(const Duration(milliseconds: 100));
     debugPrint('elapsed:${stopwatch.elapsedMicroseconds}μs');
 
-    await Future.delayed(Duration(milliseconds: 200));
+    await Future.delayed(const Duration(milliseconds: 200));
     debugPrint('elapsed:${stopwatch.elapsedMicroseconds}μs');
 
     stopwatch.stop();
@@ -49,15 +49,15 @@ void main() {
       stopwatch.stop();
     });
 
-    test("test FlexiStopwatch", () async {
+    test('test FlexiStopwatch', () async {
       stopwatch.lap();
-      await Future.delayed(Duration(milliseconds: 100));
+      await Future.delayed(const Duration(milliseconds: 100));
       debugPrint('spnet:${stopwatch.spentMicroseconds}μs');
 
       expect(stopwatch.isRunning, true);
 
       stopwatch.lap();
-      await Future.delayed(Duration(milliseconds: 200));
+      await Future.delayed(const Duration(milliseconds: 200));
       debugPrint('spnet:${stopwatch.spentMicroseconds}μs');
     });
 
@@ -81,7 +81,7 @@ void main() {
 
     test('test FlexiStopwatch runAsync', () async {
       await stopwatch.exec(
-        () => Future.delayed(Duration(milliseconds: 1000)),
+        () => Future.delayed(const Duration(milliseconds: 1000)),
         label: 'async',
         logger: (msg, {wrapWidth}) => defaultLogger.logd(msg ?? ''),
       );

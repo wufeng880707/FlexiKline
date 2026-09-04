@@ -85,10 +85,11 @@ final class IndicatorPaintObjectManager with FlexiLog {
   /// 已回收的 slot，按 FIFO 复用。
   final Queue<int> _recycledSlots = Queue<int>();
 
-  /// 已分配过的 slot 容量，只增不减（高水位）。
+  /// 已分配的 slot 容量。
   ///
-  /// 回收 slot 只放回 [_recycledSlots]，不缩减此容量，
-  /// 以保证 [computedDataCapacity] 始终大于任意存活指标的 slot 索引。
+  /// 中间回收 slot 会进入 [_recycledSlots] 等待复用；尾部连续回收 slot 会收缩容量，
+  /// 以保证 [computedDataCapacity] 始终大于任意存活指标的 slot 索引，同时避免
+  /// 反复增删尾部指标后新蜡烛 slots 被历史高水位撑大。
   int _computedDataCapacity = 0;
 
   /// keepAlive 常驻对象缓存，按 key 管理。
@@ -99,6 +100,9 @@ final class IndicatorPaintObjectManager with FlexiLog {
 
   /// null 表示未挂载或已 dispose（late final 无法重挂载，改为可空 + getter 断言）。
   MainPaintObject? _mainPaintObject;
+
+  late final Iterable<PaintObject> _subPaintObjectsTimeFirst = _SubPaintObjectsIterable(this, timeFirst: true);
+  late final Iterable<PaintObject> _subPaintObjectsTimeLast = _SubPaintObjectsIterable(this, timeFirst: false);
 
   CandleBasePaintObject? _candlePaintObject;
 
@@ -120,12 +124,11 @@ final class IndicatorPaintObjectManager with FlexiLog {
   }
 
   Iterable<PaintObject> get subPaintObjects {
-    final objects = _subPaintObjectQueue;
     switch (timePaintObject.position) {
       case DrawPosition.middle:
-        return [timePaintObject, ...objects];
+        return _subPaintObjectsTimeFirst;
       case DrawPosition.bottom:
-        return [...objects, timePaintObject];
+        return _subPaintObjectsTimeLast;
     }
   }
 
@@ -165,10 +168,10 @@ final class IndicatorPaintObjectManager with FlexiLog {
     return _computedDataIndexes[key];
   }
 
-  /// 已分配的 computed data slot 容量（高水位），而非当前存活声明数量。
+  /// 已分配的 computed data slot 容量，而非当前存活声明数量。
   ///
-  /// 用于给新蜡烛的 slots 数组定长；容量只增不减，
-  /// 确保删除中间指标后，仍存活的高位 slot 不会越界。
+  /// 用于给新蜡烛的 slots 数组定长；删除中间指标后容量仍覆盖高位存活 slot，
+  /// 删除尾部指标后容量会向下收缩。
   int get computedDataCapacity => _computedDataCapacity;
 
   /// 注册 [ComputedIndicatorKey] 列表，为每个 key 分配 slot。
@@ -199,7 +202,14 @@ final class IndicatorPaintObjectManager with FlexiLog {
     _calculators.remove(key);
     if (index != null) {
       _recycledSlots.addLast(index);
+      _trimTrailingRecycledSlots();
       logi('releaseComputedDataIndex $key:$index');
+    }
+  }
+
+  void _trimTrailingRecycledSlots() {
+    while (_computedDataCapacity > 0 && _recycledSlots.remove(_computedDataCapacity - 1)) {
+      _computedDataCapacity--;
     }
   }
 
@@ -724,5 +734,72 @@ final class IndicatorPaintObjectManager with FlexiLog {
     _mainPaintObject = null;
     _candlePaintObject = null;
     _timePaintObject = null;
+  }
+}
+
+final class _SubPaintObjectsIterable extends Iterable<PaintObject> {
+  _SubPaintObjectsIterable(this._manager, {required this.timeFirst});
+
+  final IndicatorPaintObjectManager _manager;
+  final bool timeFirst;
+
+  @override
+  Iterator<PaintObject> get iterator => _SubPaintObjectsIterator(_manager, timeFirst: timeFirst);
+}
+
+final class _SubPaintObjectsIterator implements Iterator<PaintObject> {
+  _SubPaintObjectsIterator(IndicatorPaintObjectManager manager, {required this.timeFirst})
+      : _timePaintObject = manager.timePaintObject,
+        _subIterator = manager._subPaintObjectQueue.iterator;
+
+  final bool timeFirst;
+  final TimeBasePaintObject _timePaintObject;
+  final Iterator<PaintObject> _subIterator;
+
+  PaintObject? _current;
+  int _state = 0;
+
+  @override
+  PaintObject get current => _current!;
+
+  @override
+  bool moveNext() {
+    if (timeFirst) return _moveTimeFirst();
+    return _moveTimeLast();
+  }
+
+  bool _moveTimeFirst() {
+    if (_state == 0) {
+      _state = 1;
+      _current = _timePaintObject;
+      return true;
+    }
+    return _moveSubIterator();
+  }
+
+  bool _moveTimeLast() {
+    if (_state == 0) {
+      if (_moveSubIterator()) return true;
+      _state = 2;
+      _current = _timePaintObject;
+      return true;
+    }
+    if (_state == 1 && _moveSubIterator()) return true;
+    if (_state == 1) {
+      _state = 2;
+      _current = _timePaintObject;
+      return true;
+    }
+    return false;
+  }
+
+  bool _moveSubIterator() {
+    _state = 1;
+    if (!_subIterator.moveNext()) {
+      _current = null;
+      return false;
+    }
+    _current = _subIterator.current;
+    return true;
   }
 }

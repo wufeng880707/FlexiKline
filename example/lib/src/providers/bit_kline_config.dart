@@ -22,7 +22,7 @@ import 'package:example/src/theme/flexi_theme.dart';
 import 'package:example/src/utils/cache_util.dart';
 import 'package:flexi_formatter/date_time.dart' show TimeUnit;
 import 'package:flexi_kline/flexi_kline.dart' hide Overlay;
-import 'package:flexi_kline/src/framework/draw/overlay.dart' as flexi_overlay;
+import 'package:flexi_kline/flexi_kline.dart' as flexi_overlay show Overlay;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -234,6 +234,39 @@ final bitFlexiKlineThemeProvider = StateProvider<BaseBitFlexiKlineTheme>((ref) {
   }
 });
 
+const _defaultRsiParam = RsiParam(
+  lines: [
+    RSILineConfig(
+      id: 'rsi_6',
+      enabled: true,
+      period: 6,
+      color: Color(0xFFFF9800),
+      width: 1.0,
+    ),
+    RSILineConfig(
+      id: 'rsi_12',
+      enabled: true,
+      period: 12,
+      color: Color(0xFF2196F3),
+      width: 1.0,
+    ),
+    RSILineConfig(
+      id: 'rsi_24',
+      enabled: true,
+      period: 24,
+      color: Color(0xFF9C27B0),
+      width: 1.0,
+    ),
+  ],
+);
+
+RsiParam _rsiParamOrDefault(RsiParam? param) {
+  if (param == null || param.lines.isEmpty || param.enabledLines.isEmpty) {
+    return _defaultRsiParam;
+  }
+  return param;
+}
+
 class BitFlexiKlineConfiguration
     with FlexiKlineConfigurationMixin
     implements IConfiguration, IIndicatorConfig {
@@ -274,6 +307,7 @@ class BitFlexiKlineConfiguration
 
   String get configKey => 'bit';
 
+  @override
   FlexiKlineConfig getFlexiKlineConfig() {
     final cacheKey = 'flexi_kline_config_$configKey';
     try {
@@ -293,6 +327,7 @@ class BitFlexiKlineConfiguration
     return generateFlexiKlineConfig();
   }
 
+  @override
   void saveFlexiKlineConfig(FlexiKlineConfig config) {
     final jsonSrc = jsonEncode(config);
     // 使用统一的 key 保存
@@ -362,6 +397,13 @@ class BitFlexiKlineConfiguration
   CrossConfig genCrossConfig([CrossConfig? cross]) {
     return super.genCrossConfig(cross).copyWith(
           moveByCandleInBlank: true,
+        );
+  }
+
+  @override
+  DrawConfig genDrawConfig([DrawConfig? draw]) {
+    return super.genDrawConfig(draw).copyWith(
+          enable: true,
         );
   }
 
@@ -1094,8 +1136,9 @@ extension BitFlexiKlineConfigurationParse on BitFlexiKlineConfiguration {
       case 'rsi':
         return (setting) => RSIIndicator(
               height: _indicatorHeight(setting, config, 100.r),
-              calcParam: _parseRSIParam(_indicatorCalcParam(setting, config)) ??
-                  const RsiParam(lines: []),
+              calcParam: _rsiParamOrDefault(
+                _parseRSIParam(_indicatorCalcParam(setting, config)),
+              ),
               tipsPadding: theme.tipsPadding,
               tickCount: _indicatorTickCount(setting, config, 5),
             );
@@ -1518,18 +1561,9 @@ extension BitFlexiKlineConfigurationDefault on BitFlexiKlineConfiguration {
       const ComputedIndicatorKey('rsi'): (json) => RSIIndicator(
             height: _indicatorHeight(
                 json, const <String, dynamic>{}, theme.subIndicatorHeight),
-            calcParam: _parseRSIParam(json['calcParam'] ?? json['config']) ??
-                const RsiParam(
-                  lines: [
-                    RSILineConfig(
-                      id: 'rsi14',
-                      enabled: true,
-                      period: 14,
-                      color: Color(0xFF9C27B0), // 紫色
-                      width: 1.0,
-                    ),
-                  ],
-                ),
+            calcParam: _rsiParamOrDefault(
+              _parseRSIParam(json['calcParam'] ?? json['config']),
+            ),
             tipsPadding: theme.tipsPadding,
             tickCount: _indicatorTickCount(json, const <String, dynamic>{}, 5),
           ),

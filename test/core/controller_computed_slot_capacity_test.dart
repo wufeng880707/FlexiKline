@@ -121,6 +121,47 @@ void main() {
       expect(hitCacheA, isFalse, reason: 'specA 缓存应已被 syncComputedSlotCapacity 丢弃');
     });
 
+    testWidgets('移除尾部 computed 指标后：当前数据 slots 跟随容量收缩', (tester) async {
+      final scene = ControllerScenario();
+      addTearDown(scene.dispose);
+
+      const c0 = ComputedIndicatorKey('c0');
+      const c1 = ComputedIndicatorKey('c1');
+      const c2 = ComputedIndicatorKey('c2');
+      final oldSub = [
+        TestComputedIndicator(key: c0),
+        TestComputedIndicator(key: c1),
+        TestComputedIndicator(key: c2),
+      ];
+      final newSub = [
+        TestComputedIndicator(key: c0),
+        TestComputedIndicator(key: c1),
+      ];
+      final ctrl = scene.controller;
+      await scene.initWithData(_specA, _candles(3), subIndicators: oldSub);
+      ctrl.flushPendingKlineData();
+      await tester.pumpAndSettle();
+
+      expect(ctrl.computedDataCapacity, 3);
+      expect(ctrl.klineData.get(0)?.slotCount, 3);
+
+      ctrl.updateIndicators(
+        oldCandle: TestCandleIndicator(),
+        newCandle: TestCandleIndicator(),
+        oldTime: TestTimeIndicator(),
+        newTime: TestTimeIndicator(),
+        oldMainIndicators: const [],
+        newMainIndicators: const [],
+        oldSubIndicators: oldSub,
+        newSubIndicators: newSub,
+      );
+
+      expect(ctrl.computedDataCapacity, 2);
+      expect(ctrl.klineData.get(0)?.slotCount, 2);
+      expect(ctrl.getComputedDataIndex(c0), 0);
+      expect(ctrl.getComputedDataIndex(c1), 1);
+    });
+
     testWidgets('computed 指标复用同一 slot 后丢弃其余缓存', (tester) async {
       final scene = ControllerScenario();
       addTearDown(scene.dispose);

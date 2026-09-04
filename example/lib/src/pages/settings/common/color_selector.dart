@@ -99,9 +99,6 @@ class _ColorSelectorState extends ConsumerState<ColorSelector> {
     final Offset buttonPosition = renderBox.localToGlobal(Offset.zero);
     final Size buttonSize = renderBox.size;
 
-    print('按钮位置(Overlay坐标): x=${buttonPosition.dx}, y=${buttonPosition.dy}');
-    print('按钮尺寸: w=${buttonSize.width}, h=${buttonSize.height}');
-
     // 面板尺寸配置 - 与_buildColorPanel中的设置保持一致
     const double panelWidthBase = 140.0; // 从160进一步减小到140
     final double panelWidth =
@@ -132,53 +129,44 @@ class _ColorSelectorState extends ConsumerState<ColorSelector> {
 
     // 1. 水平对齐判断：检查右对齐是否超出右边界
     double panelLeft;
-    bool isLeftAligned;
 
     // 计算左对齐和右对齐的位置
     final double leftAlignedLeft = buttonPosition.dx;
     final double leftAlignedRight = leftAlignedLeft + panelWidth;
     final double rightAlignedLeft =
         buttonPosition.dx + buttonSize.width - panelWidth;
-    final double rightAlignedRight = rightAlignedLeft + panelWidth;
 
     // 检查左对齐是否超出右边界
-    bool leftWouldOverflow = leftAlignedRight > screenSize.width - margin;
+    final bool leftWouldOverflow = leftAlignedRight > screenSize.width - margin;
     // 检查右对齐是否超出左边界
-    bool rightWouldOverflow = rightAlignedLeft < margin;
+    final bool rightWouldOverflow = rightAlignedLeft < margin;
 
     // 智能选择对齐方式
     if (leftWouldOverflow && !rightWouldOverflow) {
       // 左对齐超出，右对齐不超出 → 使用右对齐
       panelLeft = rightAlignedLeft;
-      isLeftAligned = false;
     } else if (rightWouldOverflow && !leftWouldOverflow) {
       // 右对齐超出，左对齐不超出 → 使用左对齐
       panelLeft = leftAlignedLeft;
-      isLeftAligned = true;
     } else if (!leftWouldOverflow && !rightWouldOverflow) {
       // 都不超出 → 默认使用左对齐
       panelLeft = leftAlignedLeft;
-      isLeftAligned = true;
     } else {
       // 都超出 → 强制边界对齐
       panelLeft = margin;
-      isLeftAligned = true;
     }
 
     // 2. 垂直对齐判断：检查向下显示是否超出底部边界
     double panelTop;
-    bool isDownwardAligned;
 
     final double downwardTop =
         buttonPosition.dy + buttonSize.height + widget.panelOffset;
     if (downwardTop + panelHeight <= screenSize.height - margin) {
       // 向下显示不会超出底部边界
       panelTop = downwardTop;
-      isDownwardAligned = true;
     } else {
       // 向下显示会超出底部边界，向上显示
       panelTop = buttonPosition.dy - panelHeight - widget.panelOffset;
-      isDownwardAligned = false;
 
       // 检查向上显示是否超出顶部边界
       if (panelTop < margin) {

@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flexi_kline/flexi_kline.dart';
-import 'package:flutter/foundation.dart';
 
 /// 交易标记数据管理
 ///
@@ -144,8 +143,55 @@ List<TradeMarkData> createTestTradeMarks(KlineData klineData) {
   final rng = math.Random(42);
   final marks = <TradeMarkData>[];
 
+  void addMark({
+    required FlexiCandleModel candle,
+    required TradeType type,
+    required double price,
+    required double volume,
+    required String orderId,
+  }) {
+    marks.add(
+      TradeMarkData(
+        timestamp: candle.ts,
+        type: type,
+        price: double.parse(price.toStringAsFixed(2)),
+        maxPrice: candle.high.toDouble(),
+        volume: double.parse(volume.toStringAsFixed(4)),
+        orderId: orderId,
+      ),
+    );
+  }
+
   // 取最近 80% 的蜡烛区间，模拟最近的交易
   final recentStart = (len * 0.2).toInt();
+
+  // 稳定生成一组同一根蜡烛同时有买入和卖出的记录，
+  // 方便验证蜡烛详情底部同时展示买卖成交价。
+  final dualMarkCount = math.min(12, len - recentStart);
+  for (int n = 0; n < dualMarkCount; n++) {
+    final idx = recentStart + n;
+    final candle = list[idx];
+    final high = candle.high.toDouble();
+    final low = candle.low.toDouble();
+    final range = high - low;
+    final buyPrice = low + range * 0.25;
+    final sellPrice = high - range * 0.25;
+
+    addMark(
+      candle: candle,
+      type: TradeType.buy,
+      price: buyPrice,
+      volume: 0.02 + n * 0.003,
+      orderId: 'dual_buy_${candle.ts}_$n',
+    );
+    addMark(
+      candle: candle,
+      type: TradeType.sell,
+      price: sellPrice,
+      volume: 0.015 + n * 0.002,
+      orderId: 'dual_sell_${candle.ts}_$n',
+    );
+  }
 
   // 生成约 15~25 笔订单
   final orderCount = 15 + rng.nextInt(11);
@@ -164,14 +210,13 @@ List<TradeMarkData> createTestTradeMarks(KlineData klineData) {
         : high - range * rng.nextDouble() * 0.4;
     final volume = 0.01 + rng.nextDouble() * 0.5;
 
-    marks.add(TradeMarkData(
-      timestamp: candle.ts,
+    addMark(
+      candle: candle,
       type: isBuy ? TradeType.buy : TradeType.sell,
-      price: double.parse(price.toStringAsFixed(2)),
-      maxPrice: high,
-      volume: double.parse(volume.toStringAsFixed(4)),
+      price: price,
+      volume: volume,
       orderId: '${isBuy ? "buy" : "sell"}_${candle.ts}_$n',
-    ));
+    );
   }
 
   // 在最新蜡烛附近密集放几笔（模拟刚刚下单）
@@ -184,20 +229,14 @@ List<TradeMarkData> createTestTradeMarks(KlineData klineData) {
     final price = isBuy ? low : high;
     final volume = 0.05 + rng.nextDouble() * 0.3;
 
-    marks.add(TradeMarkData(
-      timestamp: candle.ts,
+    addMark(
+      candle: candle,
       type: isBuy ? TradeType.buy : TradeType.sell,
-      price: double.parse(price.toStringAsFixed(2)),
-      maxPrice: high,
-      volume: double.parse(volume.toStringAsFixed(4)),
+      price: price,
+      volume: volume,
       orderId: 'recent_${isBuy ? "buy" : "sell"}_$n',
-    ));
+    );
   }
 
-  debugPrint(
-    '[TradeMark] 生成 ${marks.length} 笔模拟订单 '
-    '(K线范围: ${list.length} 根, '
-    'interval: ${klineData.spec.interval.debugLabel})',
-  );
   return marks;
 }

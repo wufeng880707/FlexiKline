@@ -47,8 +47,8 @@ abstract class KlineBindingBase with FlexiLog implements PaintContext, DrawConte
   /// 业务指标外部数据存储
   final Map<IIndicatorKey, Object> _businessDataMap = {};
 
-  /// 蜡烛合并与指标计算流水线，由 [StateBinding.init] 初始化。
-  late KlineDataPipeline _pipeline;
+  /// 蜡烛合并与指标计算流水线宿主，由 [StateBinding.init] 初始化。
+  late KlineDataPipelineHost _pipelineHost;
 
   KlineBindingBase({
     required this.configuration,
@@ -193,6 +193,12 @@ abstract class KlineBindingBase with FlexiLog implements PaintContext, DrawConte
   @protected
   void markRepaintDraw();
 
+  /// 请求重绘 BusinessOverlay 几何层。
+  ///
+  /// 业务叠加层只依赖主图价格映射与布局，不应跟随每一次 K 线水平平移重绘。
+  @protected
+  void markRepaintBusinessOverlayGeometry() {}
+
   /// 取消当前 PaintObject 拖动并通知认领对象回滚临时状态。
   void onPaintObjectDragCancel();
 
@@ -222,8 +228,8 @@ abstract class KlineBindingBase with FlexiLog implements PaintContext, DrawConte
 
   /// 按当前 [computedDataCapacity] 重建当前 KlineData 的 slots，并使其余缓存失效。
   ///
-  /// 在 computed 指标声明增长（slot 容量高水位上升）后调用，确保当前数据能容纳
-  /// 新增高位指标；其余缓存数据因指标声明已变、其 slot 值已陈旧，统一丢弃，
+  /// 在 computed 指标声明导致 slot 容量变化后调用，确保当前数据 slots 与当前
+  /// 指标容量一致；其余缓存数据因指标声明已变、其 slot 值已陈旧，统一丢弃，
   /// 下次切换时重新加载。由 StateBinding 实现。
   @protected
   void syncComputedSlotCapacity();

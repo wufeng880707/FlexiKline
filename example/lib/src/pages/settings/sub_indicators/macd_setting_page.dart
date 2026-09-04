@@ -65,7 +65,6 @@ class _MACDSettingPageState
         _currentParam = const MACDParam(s: 12, l: 26, m: 9);
       }
     } catch (e) {
-      debugPrint('获取MACD配置失败: $e');
       _currentParam = const MACDParam(s: 12, l: 26, m: 9);
       _enabled = false;
     }
@@ -430,9 +429,7 @@ class _MACDSettingPageState
         await controller.saveAndSetSubIndicator(newIndicator,
             enabled: _enabled);
       }
-    } catch (e) {
-      debugPrint('保存MACD设置失败: $e');
-    }
+    } catch (_) {}
   }
 
   @override

@@ -118,10 +118,6 @@ class _BitKlinePageState extends ConsumerState<BitKlinePage>
     final object = event.object;
     final action = event.action;
     final newValue = event.newValue;
-    debugPrint(
-      '[BusinessOverlay] action: $action, object: ${object.id}, '
-      'target: ${event.dragTarget}, newValue: $newValue',
-    );
     switch (action) {
       case BusinessOverlayAction.close:
       case BusinessOverlayAction.delete:
@@ -143,18 +139,12 @@ class _BitKlinePageState extends ConsumerState<BitKlinePage>
               price,
               target: target is TpSlDragTarget ? target : null,
             );
-            debugPrint(
-              '[BusinessOverlay] 持仓价格拖拽: ${object.id}, '
-              'target: ${event.dragTarget}, price: $price',
-            );
           }
         }
         break;
       case BusinessOverlayAction.tpSl:
-        debugPrint('[BusinessOverlay] 止盈止损设置: ${object.id}');
         break;
       case BusinessOverlayAction.menu:
-        debugPrint('[BusinessOverlay] 菜单: ${object.id}');
         break;
     }
   }
@@ -194,14 +184,6 @@ class _BitKlinePageState extends ConsumerState<BitKlinePage>
     // Position (新 BusinessOverlay 体系)
     final positions = createTestPositions(klineData);
     _positionManager.setPositions(positions);
-
-    debugPrint(
-      '[BusinessOverlay] 注入完成: '
-      'tradeMark=${marks.length}笔, '
-      'pendingOrder=${orders.length}笔, '
-      'position=${positions.length}笔, '
-      'interval=${klineData.spec.interval.debugLabel}',
-    );
   }
 
   Future<void> openLandscapePage() async {
@@ -337,7 +319,8 @@ class _BitKlinePageState extends ConsumerState<BitKlinePage>
           child: IconButton(
             // constraints: BoxConstraints.tight(Size(28.r, 28.r)),
             padding: EdgeInsets.zero,
-            style: theme.circleBtnStyle(bg: theme.markBg.withOpacity(0.6)),
+            style:
+                theme.circleBtnStyle(bg: theme.markBg.withValues(alpha: 0.6)),
             iconSize: 20.r,
             icon: const Icon(Icons.fullscreen_rounded),
             onPressed: openLandscapePage,
@@ -387,7 +370,7 @@ class _BitKlinePageState extends ConsumerState<BitKlinePage>
         ? TextStyle(color: klineTheme.long, fontSize: 10.sp)
         : TextStyle(color: klineTheme.short, fontSize: 10.sp);
     final p = req.precision;
-    return <TooltipInfo>[
+    final infos = <TooltipInfo>[
       TooltipInfo(
         label: s.tooltipTime,
         labelStyle: lableStyle,
@@ -453,5 +436,58 @@ class _BitKlinePageState extends ConsumerState<BitKlinePage>
         valueStyle: valStyle,
       ),
     ];
+    _appendTradeMarkTooltipInfos(
+      infos,
+      current,
+      labelStyle: lableStyle,
+      buyValueStyle: TextStyle(color: klineTheme.long, fontSize: 10.sp),
+      sellValueStyle: TextStyle(color: klineTheme.short, fontSize: 10.sp),
+      precision: p,
+    );
+    return infos;
+  }
+
+  void _appendTradeMarkTooltipInfos(
+    List<TooltipInfo> infos,
+    FlexiCandleModel current, {
+    required TextStyle labelStyle,
+    required TextStyle buyValueStyle,
+    required TextStyle sellValueStyle,
+    required int precision,
+  }) {
+    final marks = _tradeMarkManager.groupedMarks[current.ts];
+    if (marks == null || marks.isEmpty) return;
+
+    final buy = marks.buyMark;
+    if (buy != null) {
+      infos.add(
+        TooltipInfo(
+          label: buy.count > 1 ? '买入(${buy.count})' : '买入',
+          labelStyle: labelStyle,
+          value: formatNumber(
+            buy.price.toDecimal(),
+            precision: precision,
+            enableGrouping: true,
+          ),
+          valueStyle: buyValueStyle,
+        ),
+      );
+    }
+
+    final sell = marks.sellMark;
+    if (sell != null) {
+      infos.add(
+        TooltipInfo(
+          label: sell.count > 1 ? '卖出(${sell.count})' : '卖出',
+          labelStyle: labelStyle,
+          value: formatNumber(
+            sell.price.toDecimal(),
+            precision: precision,
+            enableGrouping: true,
+          ),
+          valueStyle: sellValueStyle,
+        ),
+      );
+    }
   }
 }

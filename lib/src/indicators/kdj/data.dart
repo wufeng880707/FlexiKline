@@ -16,7 +16,7 @@ part of 'kdj.dart';
 
 @visibleForTesting
 extension CandleKdjExt on FlexiCandleModel {
-  List<FlexiNum?>? kdjList(int dataIndex) => getList<FlexiNum>(dataIndex);
+  List<FlexiNum?>? kdjList(int dataIndex) => getTypedSlotList<FlexiNum>(dataIndex);
 
   FlexiNum? kdjK(int dataIndex) {
     final list = kdjList(dataIndex);
@@ -78,14 +78,14 @@ mixin KdjDataMixin<T extends KDJIndicator> on IndicatorCalculationScope<T> {
     if (end < start) return;
 
     // 常量外提：避免循环内重复装箱。
-    final fifty = FlexiNum.fromNum(50);
-    final hundred = FlexiNum.fromNum(100);
+    final fifty = FlexiNum.fifty;
+    final hundred = FlexiNum.hundred;
     final dDiv = FlexiNum.fromNum(param.calculation.dPeriod);
     final dMinus1 = FlexiNum.fromNum(param.calculation.dPeriod - 1);
     final jDiv = FlexiNum.fromNum(param.calculation.jPeriod);
     final jMinus1 = FlexiNum.fromNum(param.calculation.jPeriod - 1);
-    final three = FlexiNum.fromNum(3);
-    final two = FlexiNum.fromNum(2);
+    final three = FlexiNum.three;
+    final two = FlexiNum.two;
 
     // 增量窗口 high/low：窗口 [i, i+kPeriod) 与上一窗口只差两端各一个元素。
     // 仅当被移出端元素恰为当前极值时才重扫窗口（平均 O(1)，最坏 O(kPeriod)）。

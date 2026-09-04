@@ -64,7 +64,6 @@ class _BOLLSettingPageState
         _currentParam = const BOLLParam();
       }
     } catch (e) {
-      debugPrint('获取BOLL配置失败: $e');
       _currentParam = const BOLLParam();
       _enabled = false;
     }
@@ -298,11 +297,8 @@ class _BOLLSettingPageState
         );
         await controller.saveAndSetMainIndicator(newIndicator,
             enabled: _enabled);
-        debugPrint('BOLL指标参数已更新');
       }
-    } catch (e) {
-      debugPrint('保存BOLL设置失败: $e');
-    }
+    } catch (_) {}
   }
 
   @override

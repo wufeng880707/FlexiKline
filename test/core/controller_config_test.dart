@@ -41,6 +41,108 @@ void main() {
   }
 
   group('v2.4.0/FlexiKlineController/config-store', () {
+    test('config setters ignore structurally equal configs', () {
+      final config = FakeFlexiKlineConfiguration();
+      final controller = mountController(config);
+      addTearDown(controller.dispose);
+
+      var chartRepaints = 0;
+      var crossRepaints = 0;
+      var gridRepaints = 0;
+      var drawRepaints = 0;
+      controller.repaintChart.addListener(() => chartRepaints++);
+      controller.repaintCross.addListener(() => crossRepaints++);
+      controller.repaintGridBg.addListener(() => gridRepaints++);
+      controller.repaintDraw.addListener(() => drawRepaints++);
+
+      controller.settingConfig = controller.settingConfig.copyWith();
+      controller.gestureConfig = controller.gestureConfig.copyWith();
+      controller.gridConfig = controller.gridConfig.copyWith();
+      controller.crossConfig = controller.crossConfig.copyWith();
+      controller.drawConfig = controller.drawConfig.copyWith();
+
+      expect(chartRepaints, 0);
+      expect(crossRepaints, 0);
+      expect(gridRepaints, 0);
+      expect(drawRepaints, 0);
+
+      controller.settingConfig = controller.settingConfig.copyWith(
+        showYAxisTick: !controller.settingConfig.showYAxisTick,
+      );
+      controller.gestureConfig = controller.gestureConfig.copyWith(
+        enableLongPress: !controller.gestureConfig.enableLongPress,
+      );
+      controller.gridConfig = controller.gridConfig.copyWith(
+        show: !controller.gridConfig.show,
+      );
+      controller.crossConfig = controller.crossConfig.copyWith(
+        enable: !controller.crossConfig.enable,
+      );
+      controller.drawConfig = controller.drawConfig.copyWith(
+        enable: !controller.drawConfig.enable,
+      );
+
+      expect(chartRepaints, 5);
+      expect(crossRepaints, 0);
+      expect(gridRepaints, 1);
+      expect(drawRepaints, 0);
+    });
+
+    test('calculatePaneTop updates after sub indicator order changes', () {
+      final config = FakeFlexiKlineConfiguration(
+        subKeys: {
+          directKey(1),
+          directKey(2),
+        },
+      );
+      final controller = mountController(
+        config,
+        subIndicators: [
+          TestDirectIndicator(key: directKey(1), height: 10),
+          TestDirectIndicator(key: directKey(2), height: 20),
+        ],
+      );
+      addTearDown(controller.dispose);
+
+      expect(controller.calculatePaneTop(0), 0);
+      expect(controller.calculatePaneTop(1), 20);
+      expect(controller.calculatePaneTop(2), 30);
+
+      expect(controller.hideSubIndicator(directKey(1)), isTrue);
+      expect(controller.calculatePaneTop(0), 0);
+      expect(controller.calculatePaneTop(1), 20);
+      expect(controller.calculatePaneTop(2), 0);
+
+      expect(controller.showSubIndicator(directKey(1)), isTrue);
+      expect(controller.calculatePaneTop(0), 0);
+      expect(controller.calculatePaneTop(1), 20);
+      expect(controller.calculatePaneTop(2), 40);
+    });
+
+    testWidgets('last price countdown pauses while inactive', (tester) async {
+      final config = _CountdownConfiguration();
+      final controller = mountController(config);
+      addTearDown(controller.dispose);
+
+      var chartRepaints = 0;
+      controller.repaintChart.addListener(() => chartRepaints++);
+
+      await tester.pump(const Duration(seconds: 1));
+      expect(chartRepaints, 1);
+
+      controller.setLastPriceCountDownActive(false);
+      await tester.pump(const Duration(seconds: 2));
+      expect(chartRepaints, 1);
+
+      controller.setLastPriceCountDownActive(true);
+      expect(chartRepaints, 2);
+
+      await tester.pump(const Duration(seconds: 1));
+      expect(chartRepaints, 3);
+
+      controller.setLastPriceCountDownActive(false);
+    });
+
     test('storeFlexiKlineConfig 只落盘，不改写运行时状态', () {
       final config = FakeFlexiKlineConfiguration(shareConfigInstance: true);
       final controller = mountController(config);
@@ -217,7 +319,9 @@ void main() {
       final shared = config.getFlexiKlineConfig();
       final sizeBefore = controller.mainSize;
       // 模拟对侧窗口写入了不同的主区尺寸。
-      shared.mainIndicator.size = Size(sizeBefore.width + 50, sizeBefore.height + 50);
+      shared.mainIndicator = shared.mainIndicator.copyWith(
+        size: Size(sizeBefore.width + 50, sizeBefore.height + 50),
+      );
 
       controller.reloadFlexiKlineConfig();
 
@@ -382,4 +486,13 @@ void main() {
       );
     });
   });
+}
+
+class _CountdownConfiguration extends FakeFlexiKlineConfiguration {
+  @override
+  SettingConfig genSettingConfig([SettingConfig? setting]) {
+    return super.genSettingConfig(setting).copyWith(
+          autoStartLastPriceCountDownTimer: true,
+        );
+  }
 }

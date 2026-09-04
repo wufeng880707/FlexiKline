@@ -25,13 +25,14 @@ import '../repo/okx_api.dart' as api;
 final random = math.Random();
 
 /// 提供单个交易对的市场行情数据
-/// 
+///
 /// 功能特性：
 /// - 支持实时数据更新（当 realTimeUpdateKlineData 为 true 时）
 /// - 自动取消请求避免内存泄漏
 /// - 参数验证和错误处理
 /// - 智能缓存机制
-final marketTickerProvider = FutureProvider.autoDispose.family<MarketTicker?, String>(
+final marketTickerProvider =
+    FutureProvider.autoDispose.family<MarketTicker?, String>(
   (ref, instId) async {
     // 参数验证
     if (instId.isEmpty) {
@@ -70,13 +71,13 @@ final marketTickerProvider = FutureProvider.autoDispose.family<MarketTicker?, St
         ref.keepAlive();
         return resp.data;
       }
-      
+
       // 记录错误但不抛出异常
       if (!resp.success) {
         // TODO: 可以在这里添加日志记录
         // logger.w('Failed to fetch market ticker for $symbol: ${resp.message}');
       }
-      
+
       return null;
     } catch (e) {
       // 如果是取消操作，不需要抛出异常
@@ -89,7 +90,8 @@ final marketTickerProvider = FutureProvider.autoDispose.family<MarketTicker?, St
   name: 'marketTicker',
 );
 
-final marketTickerListProvider = FutureProvider.autoDispose.family<List<MarketTicker>, String>(
+final marketTickerListProvider =
+    FutureProvider.autoDispose.family<List<MarketTicker>, String>(
   (ref, instType) async {
     // 参数验证
     if (instType.isEmpty) {
@@ -109,11 +111,11 @@ final marketTickerListProvider = FutureProvider.autoDispose.family<List<MarketTi
 
       if (resp.success && resp.data?.isNotEmpty == true) {
         ref.keepAlive();
-        
+
         // 创建副本并排序，避免修改原始数据
         final sortedList = List<MarketTicker>.from(resp.data!)
           ..sort(_compareMarketTickersByVolume);
-        
+
         return sortedList;
       }
 
@@ -140,12 +142,12 @@ final marketTickerListProvider = FutureProvider.autoDispose.family<List<MarketTi
 int _compareMarketTickersByVolume(MarketTicker a, MarketTicker b) {
   final aVol = a.volCcy24h.d;
   final bVol = b.volCcy24h.d;
-  
+
   // 处理空值情况：空值排在后面
   if (aVol == null && bVol == null) return 0;
   if (aVol == null) return 1;
   if (bVol == null) return -1;
-  
+
   // 按交易量降序排列（大的在前）
   return bVol.compareTo(aVol);
 }

@@ -1,16 +1,22 @@
-# example
+# FlexiKline Example
 
-An example of a highly customized FlexiKline Chart.
+This Flutter app is the integration playground for the forked FlexiKline package.
+It is used to verify the package API, indicator settings, drawing tools, business overlays, chart-type switching, and portrait/landscape layout behavior.
 
-## Getting Started
+## Run
 
-This project is a starting point for a Flutter application.
+```bash
+cd example
+flutter pub get
+flutter run
+```
 
-A few resources to get you started if this is your first Flutter project:
+For Android or iOS simulator issues, verify the Flutter SDK selected by FVM/IDE first, then run the app from this `example/` directory.
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+## Coverage
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+- Kline data replace/latest/history update flow
+- Main and sub indicator configuration pages
+- Trade marks, pending orders, positions, and custom business overlays
+- Drawing tools and chart-type menu
+- Adapt/fixed layout modes used by portrait and landscape pages

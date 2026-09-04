@@ -59,13 +59,13 @@ class BOLLPaintObject<T extends BOLLIndicator> extends ComputedPaintObject<T>
   MinMax? computeVisibleMinMax(int start, int end) {
     if (!klineData.canPaintChart) return null;
 
-    MinMax? bollMinmax = calcuBollMinmax(
+    final MinMax? bollMinmax = calcuBollMinmax(
       indicator.calcParam,
       start: start,
       end: end,
     );
     if (isInSub) {
-      MinMax? candleMinmax = klineData.calculateMinmax(start, end);
+      final MinMax? candleMinmax = klineData.calculateMinmax(start, end);
       if (candleMinmax != null) return candleMinmax..updateMinMax(bollMinmax);
       if (bollMinmax != null) return bollMinmax..updateMinMax(candleMinmax);
       return null;
@@ -127,8 +127,8 @@ class BOLLPaintObject<T extends BOLLIndicator> extends ComputedPaintObject<T>
     final list = klineData.list;
     final len = list.length;
     if (!indicator.calcParam.isValid(len)) return;
-    int start = klineData.start;
-    int end = (klineData.end + 1).clamp(start, len); // 多绘制一根蜡烛
+    final int start = klineData.start;
+    final int end = (klineData.end + 1).clamp(start, len); // 多绘制一根蜡烛
 
     // 如果在子指标中，可以在这里添加额外的绘制逻辑
 
@@ -180,7 +180,7 @@ class BOLLPaintObject<T extends BOLLIndicator> extends ComputedPaintObject<T>
       canvas.drawPath(
         fillPath,
         Paint()
-          ..color = indicator.calcParam.fill.color.withOpacity(indicator.calcParam.fill.opacity)
+          ..color = indicator.calcParam.fill.color.withValues(alpha: indicator.calcParam.fill.opacity)
           ..style = PaintingStyle.fill,
       );
     }

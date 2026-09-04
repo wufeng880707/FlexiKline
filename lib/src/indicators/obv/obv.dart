@@ -23,6 +23,7 @@ import '../../constant.dart';
 import '../../extension/export.dart';
 import '../../framework/export.dart';
 import '../../model/export.dart';
+import '../common/slot_accessor.dart';
 import 'obv_param.dart';
 
 export 'obv_param.dart';

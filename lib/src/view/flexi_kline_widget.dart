@@ -156,6 +156,9 @@ class _FlexiKlineWidgetState extends State<FlexiKlineWidget> with WidgetsBinding
   late final ValueNotifier<Offset> _drawToolbarPosition;
   Offset get drawToolbarPosition => _drawToolbarPosition.value;
 
+  _MagnifierDecorationCacheKey? _magnifierDecorationCacheKey;
+  MagnifierDecoration? _magnifierDecorationCache;
+
   FlexiKlineController get controller => widget.controller;
 
   IConfiguration get configuration => controller.configuration;
@@ -211,6 +214,8 @@ class _FlexiKlineWidgetState extends State<FlexiKlineWidget> with WidgetsBinding
     );
 
     WidgetsBinding.instance.addObserver(this);
+    final lifecycleState = WidgetsBinding.instance.lifecycleState;
+    controller.setLastPriceCountDownActive(lifecycleState == null || lifecycleState == AppLifecycleState.resumed);
   }
 
   @override
@@ -257,6 +262,11 @@ class _FlexiKlineWidgetState extends State<FlexiKlineWidget> with WidgetsBinding
   @override
   void didHaveMemoryPressure() {
     controller.evictInactiveKlineDataCache();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    controller.setLastPriceCountDownActive(state == AppLifecycleState.resumed);
   }
 
   @override
@@ -511,21 +521,29 @@ class _FlexiKlineWidgetState extends State<FlexiKlineWidget> with WidgetsBinding
       valueListenable: controller.drawPointerListenable,
       builder: (context, pointer, child) {
         final pointerOffset = pointer?.offset;
-        final bool visible = pointerOffset != null && pointerOffset.isFinite && drawRect.contains(pointerOffset);
+        final mainRect = controller.mainRect;
+        final bool visible = pointerOffset != null && pointerOffset.isFinite && mainRect.include(pointerOffset);
 
         double left = config.margin.left;
         double top = config.margin.top;
         Offset focalPosition = Offset.zero;
 
         if (visible) {
-          if (pointerOffset.dx > drawRect.width * 0.5) {
-            left = config.margin.left;
-            top = config.margin.top;
+          top = mainRect.top + config.margin.top;
+          if (pointerOffset.dx > mainRect.center.dx) {
+            left = mainRect.left + config.margin.left;
           } else {
             final valueTxtWidth = controller.drawState.object?.valueTicksSize?.width ?? 0;
-            left = drawRect.width - config.margin.right - config.size.width - valueTxtWidth;
-            top = config.margin.top;
+            left = mainRect.right - config.margin.right - config.size.width - valueTxtWidth;
           }
+          left = left.clamp(
+            drawRect.left,
+            math.max(drawRect.left, drawRect.right - config.size.width),
+          );
+          top = top.clamp(
+            drawRect.top,
+            math.max(drawRect.top, drawRect.bottom - config.size.height),
+          );
           final magnifierCenter = Offset(
             left + config.size.width / 2,
             top + config.size.height / 2,
@@ -538,6 +556,13 @@ class _FlexiKlineWidgetState extends State<FlexiKlineWidget> with WidgetsBinding
         final magnifierSide = config.shapeSide.copyWith(
           color: config.shapeSide.color == transparent ? theme.gridLineColor : config.shapeSide.color,
         );
+        final magnifierDecoration = _resolveMagnifierDecoration(
+          context,
+          opacity: config.decorationOpacity,
+          shadows: config.decorationShadows,
+          magnifierColor: magnifierColor,
+          side: magnifierSide,
+        );
 
         return Positioned(
           key: const ValueKey('MagnifierPositioned'),
@@ -549,23 +574,7 @@ class _FlexiKlineWidgetState extends State<FlexiKlineWidget> with WidgetsBinding
             child: RawMagnifier(
               key: const ValueKey('KlineRawMagnifier'),
               clipBehavior: config.clipBehavior == Clip.none ? Clip.hardEdge : config.clipBehavior,
-              decoration: MagnifierDecoration(
-                opacity: config.decorationOpacity,
-                shadows: config.decorationShadows ??
-                    [
-                      BoxShadow(
-                        offset: const Offset(0.1, 0.1),
-                        blurRadius: 2,
-                        spreadRadius: 3,
-                        color: magnifierColor.withAlpha(0.2.alpha),
-                      ),
-                    ],
-                shape: widget.magnifierDecorationShapeBuilder?.call(
-                      context,
-                      magnifierSide,
-                    ) ??
-                    CircleBorder(side: magnifierSide),
-              ),
+              decoration: magnifierDecoration,
               size: config.size,
               focalPointOffset: focalPosition,
               magnificationScale: config.magnificationScale,
@@ -574,6 +583,42 @@ class _FlexiKlineWidgetState extends State<FlexiKlineWidget> with WidgetsBinding
         );
       },
     );
+  }
+
+  MagnifierDecoration _resolveMagnifierDecoration(
+    BuildContext context, {
+    required double opacity,
+    required List<BoxShadow>? shadows,
+    required Color magnifierColor,
+    required BorderSide side,
+  }) {
+    final key = _MagnifierDecorationCacheKey(
+      opacity: opacity,
+      shadows: shadows,
+      magnifierColor: magnifierColor,
+      side: side,
+      shapeBuilder: widget.magnifierDecorationShapeBuilder,
+    );
+    final cached = _magnifierDecorationCache;
+    if (cached != null && key == _magnifierDecorationCacheKey) {
+      return cached;
+    }
+
+    final decoration = MagnifierDecoration(
+      opacity: opacity,
+      shadows: shadows ??
+          [
+            BoxShadow(
+              offset: const Offset(0.1, 0.1),
+              blurRadius: 2,
+              spreadRadius: 3,
+              color: magnifierColor.withAlpha(0.2.alpha),
+            ),
+          ],
+      shape: widget.magnifierDecorationShapeBuilder?.call(context, side) ?? CircleBorder(side: side),
+    );
+    _magnifierDecorationCacheKey = key;
+    return _magnifierDecorationCache = decoration;
   }
 
   /// 退出Zoom缩放按钮
@@ -621,9 +666,7 @@ class GridPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) {
-    return oldDelegate != this;
-  }
+  bool shouldRepaint(covariant GridPainter oldDelegate) => oldDelegate.controller != controller;
 }
 
 class ChartPainter extends CustomPainter {
@@ -651,9 +694,7 @@ class ChartPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) {
-    return oldDelegate != this;
-  }
+  bool shouldRepaint(covariant ChartPainter oldDelegate) => oldDelegate.controller != controller;
 }
 
 class BusinessOverlayPainter extends CustomPainter {
@@ -661,8 +702,8 @@ class BusinessOverlayPainter extends CustomPainter {
     required this.controller,
   }) : super(
           repaint: Listenable.merge([
-            controller.repaintChart,
             controller.repaintBusinessOverlay,
+            controller.repaintBusinessOverlayGeometry,
           ]),
         );
 
@@ -674,9 +715,7 @@ class BusinessOverlayPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) {
-    return oldDelegate != this;
-  }
+  bool shouldRepaint(covariant BusinessOverlayPainter oldDelegate) => oldDelegate.controller != controller;
 }
 
 class DrawPainter extends CustomPainter {
@@ -703,9 +742,7 @@ class DrawPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) {
-    return oldDelegate != this;
-  }
+  bool shouldRepaint(covariant DrawPainter oldDelegate) => oldDelegate.controller != controller;
 }
 
 class CrossPainter extends CustomPainter {
@@ -728,7 +765,39 @@ class CrossPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) {
-    return oldDelegate != this;
-  }
+  bool shouldRepaint(covariant CrossPainter oldDelegate) => oldDelegate.controller != controller;
+}
+
+final class _MagnifierDecorationCacheKey {
+  const _MagnifierDecorationCacheKey({
+    required this.opacity,
+    required this.shadows,
+    required this.magnifierColor,
+    required this.side,
+    required this.shapeBuilder,
+  });
+
+  final double opacity;
+  final List<BoxShadow>? shadows;
+  final Color magnifierColor;
+  final BorderSide side;
+  final MagnifierDecorationShapeBuilder? shapeBuilder;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _MagnifierDecorationCacheKey &&
+      other.opacity == opacity &&
+      identical(other.shadows, shadows) &&
+      other.magnifierColor == magnifierColor &&
+      other.side == side &&
+      identical(other.shapeBuilder, shapeBuilder);
+
+  @override
+  int get hashCode => Object.hash(
+        opacity,
+        identityHashCode(shadows),
+        magnifierColor,
+        side,
+        identityHashCode(shapeBuilder),
+      );
 }

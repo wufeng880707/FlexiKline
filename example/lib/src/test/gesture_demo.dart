@@ -29,9 +29,7 @@ Size get drawableSize => Size(
     );
 
 class _GestureDemoState extends State<GestureDemo> {
-  void logd(String msg) {
-    debugPrint('zp::: GestureTest > $msg');
-  }
+  void logd(String msg) {}
 
   bool isTap = false;
 

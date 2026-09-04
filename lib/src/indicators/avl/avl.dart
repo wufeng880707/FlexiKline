@@ -12,21 +12,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-library avl;
+library;
 
 import 'package:copy_with_extension/copy_with_extension.dart';
+import 'package:flexi_formatter/flexi_formatter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
-import 'package:flexi_formatter/flexi_formatter.dart';
-
-import 'avl_param.dart';
-export 'avl_param.dart';
 import '../../constant.dart';
 import '../../extension/export.dart';
 import '../../framework/export.dart';
 import '../../model/export.dart';
+import 'avl_param.dart';
 
+export 'avl_param.dart';
+
+part 'avl.g.dart';
 part 'data.dart';
 part 'indicator.dart';
-part 'avl.g.dart';

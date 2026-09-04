@@ -99,7 +99,65 @@ void _expectSlotsEqual(
   }
 }
 
+double _kahanCloseSum(KlineData data, int start, int end) {
+  var sum = 0.0;
+  var compensation = 0.0;
+  for (int i = start; i < end; i++) {
+    final y = data.list[i].close.toDouble() - compensation;
+    final t = sum + y;
+    compensation = (t - sum) - y;
+    sum = t;
+  }
+  return sum;
+}
+
 void main() {
+  group('MA fast rolling sum', () {
+    test('long sequence stays close to direct window sum', () {
+      const key = ComputedIndicatorKey('ma');
+      const period = 233;
+      final indicator = MAIndicator(
+        height: defaultMainIndicatorHeight,
+        tipsPadding: EdgeInsets.zero,
+        calcParam: const MaParam(
+          lines: [
+            MALineConfig(id: 'ma233', period: period),
+          ],
+        ),
+      );
+      final scene = _scene([indicator]);
+      addTearDown(scene.data.dispose);
+      addTearDown(scene.manager.dispose);
+
+      final candles = List.generate(5000, (i) {
+        final close = 1000000 + math.sin(i * 0.17) * 1000 + (i % 17) * 0.0001;
+        return CandleModel(
+          timestamp: 1000 - i,
+          open: Decimal.parse(close.toStringAsFixed(8)),
+          high: Decimal.parse((close + 1).toStringAsFixed(8)),
+          low: Decimal.parse((close - 1).toStringAsFixed(8)),
+          close: Decimal.parse(close.toStringAsFixed(8)),
+          volume: Decimal.one,
+        );
+      });
+      scene.data.replace(candles, slotCount: scene.manager.computedDataCapacity);
+
+      final calc = scene.manager.getCalculator(key)!;
+      final dataIndex = (calc as dynamic).dataIndex as int;
+      calc.compute(scene.data, scene.data.computableRange, reset: true);
+
+      for (int i = 0; i + period <= scene.data.length; i++) {
+        final actual = scene.data.list[i].getList<FlexiNum>(dataIndex)![0]!.toDouble();
+        final expected = _kahanCloseSum(scene.data, i, i + period) / period;
+        expect(
+          actual,
+          closeTo(expected, 1e-8),
+          reason: 'ma[$i] drifted: $actual vs $expected',
+        );
+      }
+    });
+  });
+
   group('EMA incremental equals full recompute', () {
     test('updateLatest 后增量结果与全量一致', () {
       const key = ComputedIndicatorKey('ema');
@@ -476,14 +534,12 @@ void main() {
           if (list[j].high > high) high = list[j].high;
           if (list[j].low < low) low = list[j].low;
         }
-        final rsv = high == low
-            ? FlexiNum.fromNum(50)
-            : ((list[i].close - low) / (high - low)) * FlexiNum.fromNum(100);
+        final rsv = high == low ? FlexiNum.fromNum(50) : ((list[i].close - low) / (high - low)) * FlexiNum.fromNum(100);
         // 与生产代码一致的语义：所有帧统一 prevK/prevD 为 null 时取 50 起播。
-        final kVal = ((prevK ?? FlexiNum.fromNum(50)) * FlexiNum.fromNum(dPeriod - 1) + rsv) /
-            FlexiNum.fromNum(dPeriod);
-        final dVal = ((prevD ?? FlexiNum.fromNum(50)) * FlexiNum.fromNum(jPeriod - 1) + kVal) /
-            FlexiNum.fromNum(jPeriod);
+        final kVal =
+            ((prevK ?? FlexiNum.fromNum(50)) * FlexiNum.fromNum(dPeriod - 1) + rsv) / FlexiNum.fromNum(dPeriod);
+        final dVal =
+            ((prevD ?? FlexiNum.fromNum(50)) * FlexiNum.fromNum(jPeriod - 1) + kVal) / FlexiNum.fromNum(jPeriod);
         final j = kVal * FlexiNum.fromNum(3) - dVal * FlexiNum.fromNum(2);
         prevK = kVal;
         prevD = dVal;
@@ -560,7 +616,7 @@ void main() {
       // RSI slot: [rsi0, rsi1, avgGain0, avgLoss0, prevClose0, avgGain1, ...]，
       // 双线共 8 位；seed 区（下标 > len-16）跳过。
       final len = fullScene.data.list.length;
-      final seedZone = 16;
+      const seedZone = 16;
       for (int i = 0; i < len - seedZone; i++) {
         final a = fullScene.data.list[i].getList<double>(dataIndex);
         final b = incScene.data.list[i].getList<double>(dataIndex);

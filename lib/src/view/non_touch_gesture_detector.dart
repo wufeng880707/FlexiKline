@@ -421,53 +421,25 @@ class _NonTouchGestureDetectorState extends GestureDetectorState<NonTouchGesture
 
   /// 点击
   void onTapUp(TapUpDetails details) {
-    if (controller.isDrawVisible) {
-      switch (drawState) {
-        case Drawing():
-          final offset = drawState.pointerOffset ?? details.localPosition;
-          if (offset.isFinite) {
-            logd('onTapUp draw(drawing) confirm pointer:$offset');
-            _hoverData = GestureData.tap(offset);
-            controller.onDrawConfirm(_hoverData!);
-            if (controller.isCrossing) {
-              controller.requestCancelCross();
-            }
-          }
-          return;
-        case Editing():
-          final offset = details.localPosition;
-          final object = controller.hitTestDrawObject(offset);
-          if (object != null && object != drawState.object) {
-            logd('onTapUp draw(editing) switch object:$object');
-            controller.onDrawSelect(object);
-          } else {
-            logd('onTapUp draw(editing) confirm offset:$offset');
-            _hoverData = GestureData.tap(offset);
-            controller.onDrawConfirm(_hoverData!);
-            if (!controller.isCrossing) {
-              controller.onCrossStart(_hoverData!);
-            }
-          }
-          return;
-        case Exited():
-          if (controller.drawConfig.allowSelectWhenExit) {
-            final object = controller.hitTestDrawObject(details.localPosition);
-            if (object != null) {
-              logd('onTapUp draw(exited) select object:$object');
-              controller.onDrawSelect(object);
-              return;
-            }
-          }
-          break;
-        case Prepared():
-          final object = controller.hitTestDrawObject(details.localPosition);
-          if (object != null) {
-            logd('onTapUp draw(prepared) select object:$object');
-            controller.onDrawSelect(object);
-            return;
-          }
-          break;
-      }
+    if (handleDrawTapUp(
+      details,
+      drawingOffset: () => drawState.pointerOffset ?? details.localPosition,
+      onDrawingConfirm: (data) {
+        _hoverData = data;
+        controller.onDrawConfirm(data);
+        if (controller.isCrossing) {
+          controller.requestCancelCross();
+        }
+      },
+      onEditingConfirm: (data) {
+        _hoverData = data;
+        controller.onDrawConfirm(data);
+        if (!controller.isCrossing) {
+          controller.onCrossStart(data);
+        }
+      },
+    )) {
+      return;
     }
 
     if (controller.onBusinessOverlayTap(details.localPosition)) {

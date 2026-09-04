@@ -312,6 +312,7 @@ mixin GridBinding on KlineBindingBase, SettingBinding {
           _notifyCanvasSizeChanged(force: true);
         }
       }
+      _markSubPaneLayoutChanged();
     }
   }
 

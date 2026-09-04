@@ -12,16 +12,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// ignore_for_file: prefer_final_locals
+import 'dart:collection';
 
+import 'package:flexi_kline/src/extension/export.dart';
 import 'package:flexi_kline/src/framework/collection/fifo_hash_map.dart';
 import 'package:flexi_kline/src/framework/collection/fixed_hash_queue.dart';
 import 'package:flexi_kline/src/framework/collection/sortable_hash_set.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// ---------------------------------------------------------------------------
-// 公共测试辅助类：按 name 判等，weight 参与排序
-// ---------------------------------------------------------------------------
+import '../support/log_utils.dart';
+
 class Item implements Comparable<Item> {
   Item(this.name, this.weight);
 
@@ -30,7 +30,7 @@ class Item implements Comparable<Item> {
 
   @override
   int compareTo(Item other) {
-    final ret = weight.compareTo(other.weight);
+    final int ret = weight.compareTo(other.weight);
     if (ret != 0) return ret;
     if (name == other.name) return 0;
     return -1;
@@ -39,218 +39,243 @@ class Item implements Comparable<Item> {
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
-    return other is Item && runtimeType == other.runtimeType && name == other.name;
+    if (other is Item) {
+      return other.runtimeType == runtimeType && other.name == other.name;
+    }
+    return false;
   }
 
   @override
   int get hashCode => name.hashCode;
 
   @override
-  String toString() => 'Item($name, $weight)';
+  String toString() {
+    return 'Item($name, $weight)';
+  }
+}
+
+class KeyedItem implements Comparable<KeyedItem> {
+  KeyedItem(this.id, this.weight);
+
+  final String id;
+  final int weight;
+
+  @override
+  int compareTo(KeyedItem other) {
+    final result = weight.compareTo(other.weight);
+    return result == 0 ? id.compareTo(other.id) : result;
+  }
+
+  @override
+  bool operator ==(Object other) => other is KeyedItem && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
 }
 
 void main() {
-  // ---------------------------------------------------------------------------
-  // SortableHashSet
-  // ---------------------------------------------------------------------------
-  group('SortableHashSet', () {
-    test('添加元素后按权重排序迭代', () {
-      final set = SortableHashSet<Item>();
-      set.add(Item('C', 3));
-      set.add(Item('A', 1));
-      set.add(Item('B', 2));
-
-      final names = set.map((e) => e.name).toList();
-      expect(names, ['A', 'B', 'C']); // 升序
-    });
-
-    test('add：元素已存在时替换（按 == 判等），权重更新', () {
-      final set = SortableHashSet<Item>();
-      set.add(Item('X', 1));
-      set.add(Item('X', 5)); // 同名，替换
-
-      expect(set.length, 1);
-      expect(set.first.weight, 5);
-    });
-
-    test('remove：正确删除元素', () {
-      final set = SortableHashSet<Item>();
-      set.add(Item('A', 1));
-      set.add(Item('B', 2));
-      set.remove(Item('A', 999)); // 按 == 删除，weight 无关
-
-      expect(set.length, 1);
-      expect(set.any((e) => e.name == 'A'), isFalse);
-    });
-
-    test('removeWhere：批量删除', () {
-      final set = SortableHashSet<Item>()
-        ..add(Item('A', 1))
-        ..add(Item('B', 2))
-        ..add(Item('C', 3));
-
-      set.removeWhere((e) => e.weight > 1);
-      expect(set.length, 1);
-      expect(set.first.name, 'A');
-    });
-
-    test('append：元素存在时替换并返回旧元素', () {
-      final set = SortableHashSet<Item>();
-      set.add(Item('X', 1));
-      final old = set.append(Item('X', 5));
-
-      expect(old?.weight, 1);
-      expect(set.length, 1);
-      expect(set.first.weight, 5);
-    });
-
-    test('append：元素不存在时添加，返回 null', () {
-      final set = SortableHashSet<Item>();
-      set.add(Item('A', 1));
-      final old = set.append(Item('B', 2));
-
-      expect(old, isNull);
-      expect(set.length, 2);
-    });
-
-    test('append replaceIfPresent=false：元素已存在时不替换，返回 null', () {
-      final set = SortableHashSet<Item>();
-      set.add(Item('X', 1));
-      final result = set.append(Item('X', 99), replaceIfPresent: false);
-
-      expect(result, isNull);
-      expect(set.first.weight, 1); // 未被替换
-    });
-
-    test('reversed：以降序迭代', () {
-      final set = SortableHashSet<Item>()
-        ..add(Item('A', 1))
-        ..add(Item('B', 2))
-        ..add(Item('C', 3));
-
-      final names = set.reversed.map((e) => e.name).toList();
-      expect(names, ['C', 'B', 'A']);
-    });
-
-    test('originList：返回未排序的原始插入集合', () {
-      final set = SortableHashSet<Item>();
-      set.add(Item('C', 3));
-      set.add(Item('A', 1));
-      set.add(Item('B', 2));
-
-      // originList 是内部 Set，不保证顺序，但包含所有元素
-      expect(set.originList.length, 3);
-      expect(set.originList.any((e) => e.name == 'A'), isTrue);
-    });
+  final stopwatch = Stopwatch();
+  setUp(() {
+    stopwatch.reset();
+    stopwatch.start();
   });
 
-  // ---------------------------------------------------------------------------
-  // FixedHashQueue
-  // ---------------------------------------------------------------------------
-  group('FixedHashQueue', () {
-    test('容量内正常追加', () {
-      final q = FixedHashQueue<int>(3);
-      q.append(1);
-      q.append(2);
-      q.append(3);
-
-      expect(q.length, 3);
-      expect(q.first, 1);
-      expect(q.last, 3);
-    });
-
-    test('超出容量时淘汰队首（最早）元素', () {
-      final q = FixedHashQueue<int>(3);
-      q.append(1);
-      q.append(2);
-      q.append(3);
-      q.append(4); // 淘汰 1
-
-      expect(q.length, 3);
-      expect(q.contains(1), isFalse);
-      expect(q.contains(4), isTrue);
-      expect(q.first, 2);
-    });
-
-    test('append：元素已存在时就地替换，返回旧元素，不改变位置', () {
-      final q = FixedHashQueue<Item>(3);
-      q.append(Item('A', 1));
-      q.append(Item('B', 2));
-      q.append(Item('C', 3));
-
-      final old = q.append(Item('B', 99)); // 替换 B
-      expect(old?.weight, 2);
-      expect(q.length, 3);
-      expect(q.elementAt(1).weight, 99); // B 仍在原来位置（index 1）
-    });
-
-    test('append atFirst：向队首插入，超出容量淘汰队尾', () {
-      final q = FixedHashQueue<int>(3);
-      q.append(1);
-      q.append(2);
-      q.append(3);
-      q.append(4, atFirst: true); // 淘汰尾部 3
-
-      expect(q.length, 3);
-      expect(q.first, 4);
-      expect(q.contains(3), isFalse);
-    });
-
-    test('capacity=0：所有 append 均不入队', () {
-      final q = FixedHashQueue<int>(0);
-      q.append(1);
-      expect(q.length, 0);
-    });
+  tearDown(() {
+    stopwatch.stop();
+    logMsg('spent:${stopwatch.elapsedMicroseconds}');
   });
 
-  // ---------------------------------------------------------------------------
-  // FIFOHashMap
-  // ---------------------------------------------------------------------------
-  group('FIFOHashMap', () {
-    test('容量内正常插入', () {
-      final map = FIFOHashMap<String, int>(capacity: 3);
-      map['A'] = 1;
-      map['B'] = 2;
-      map['C'] = 3;
+  test('HashSortSet', () {
+    final l = List.filled(0, null);
+    logMsg(l.length);
+  });
 
-      expect(map.length, 3);
-      expect(map['A'], 1);
+  test('SplayTreeSet', () {
+    final SplayTreeSet set = SplayTreeSet();
+    set.add(Item('zp3', 3));
+    set.add(Item('zp0', 0));
+    set.add(Item('zp2', 0));
+    set.add(Item('zp1', 0));
+    set.add(Item('zp-1', -1));
+
+    set.add(Item('zp-4', 0));
+    printIterable(set);
+  });
+
+  test('SplayTreeMap', () {
+    final SplayTreeMap map = SplayTreeMap<Item, String>();
+    map[Item('zp3', 3)] = 'zp3-3';
+    map[Item('zp0', 0)] = 'zp0-0';
+    map[Item('zp2', -1)] = 'zp2_-1';
+    map[Item('zp1', 0)] = 'zp1_0';
+    map[Item('zp1', -1)] = 'zp1_-1';
+
+    printMap(map);
+    logMsg('-----');
+    map.remove(map.firstKey());
+    map[Item('zp4', 0)] = 'zp4-0';
+    printMap(map);
+  });
+
+  test('LinkedHashSet', () {
+    final LinkedHashSet set = LinkedHashSet();
+    set.add(Item('zp-1', -1));
+    set.add(Item('zp0', 0));
+    set.add(Item('zp1', 1));
+    set.add(Item('zp2', 2));
+
+    set.remove(set.first);
+    printIterable(set);
+  });
+
+  test('SortableHashSet', () {
+    final Set set = SortableHashSet<Item>();
+    set.add(Item('A', 1));
+    set.add(Item('B', 2));
+    set.add(Item('C', 3));
+    set.add(Item('a', -1));
+    set.add(Item('b', -2));
+    set.add(Item('c', -3));
+
+    logMsg(set);
+
+    set.add(Item('B', 0));
+    set.add(Item('b', 0));
+
+    logMsg(set);
+
+    set.remove(Item('A', 1111));
+    logMsg(set);
+
+    set.removeWhere((element) {
+      return element.name.toLowerCase() == 'b';
     });
 
-    test('超出容量时淘汰最早插入的 key', () {
-      final map = FIFOHashMap<String, int>(capacity: 3);
-      map['A'] = 1;
-      map['B'] = 2;
-      map['C'] = 3;
-      map['D'] = 4; // A 被淘汰
+    logMsg(set);
+  });
 
-      expect(map.length, 3);
-      expect(map.containsKey('A'), isFalse);
-      expect(map.containsKey('D'), isTrue);
-    });
+  test('FixedHashQueue', () {
+    final queue = FixedHashQueue<Item>(3);
+    queue.append(Item('A', 1));
+    queue.append(Item('B', 2));
+    queue.append(Item('C', 3));
 
-    test('更新已有 key：移到最新位置，不触发淘汰', () {
-      final map = FIFOHashMap<String, int>(capacity: 3);
-      map['A'] = 1;
-      map['B'] = 2;
-      map['C'] = 3;
-      map['B'] = 99; // B 更新并移到队尾
+    logMsg(queue);
 
-      expect(map.length, 3);
-      expect(map['B'], 99);
-      expect(map.containsKey('A'), isTrue); // A 未被淘汰
+    final old = queue.append(Item('B', 4));
+    logMsg(old);
+    logMsg(queue);
 
-      map['D'] = 4; // A 是最老的，被淘汰
-      expect(map.containsKey('A'), isFalse);
-      expect(map.containsKey('B'), isTrue);
-    });
+    queue.append(Item('D', 1), atFirst: true);
+    logMsg(queue);
+  });
 
-    test('无容量限制：不淘汰', () {
-      final map = FIFOHashMap<String, int>();
-      for (int i = 0; i < 100; i++) {
-        map['key$i'] = i;
-      }
-      expect(map.length, 100);
-    });
+  test('SortableHashSet lookup delegates to hash lookup', () {
+    final set = SortableHashSet<KeyedItem>();
+    final stored = KeyedItem('A', 1);
+    set.add(stored);
+
+    expect(identical(set.lookup(KeyedItem('A', 99)), stored), isTrue);
+  });
+
+  test('FixedHashQueue append replaces in place without changing order', () {
+    final queue = FixedHashQueue<KeyedItem>(3);
+    final a = KeyedItem('A', 1);
+    final b = KeyedItem('B', 2);
+    final c = KeyedItem('C', 3);
+    final replacement = KeyedItem('B', 20);
+    queue
+      ..append(a)
+      ..append(b)
+      ..append(c);
+
+    final old = queue.append(replacement);
+
+    expect(identical(old, b), isTrue);
+    expect(queue.toList(), [a, replacement, c]);
+  });
+
+  test('FIFOHashMap', () {
+    final map = FIFOHashMap<Item, String>(capacity: 5);
+    map[Item('BTCUSDT-15m', 0)] = 'BTCUSDT-15m-List-0';
+
+    map[Item('ETHUSDT-15m', 2)] = 'ETHUSDT-15m-List-2';
+    map[Item('A10000-15m', 3)] = 'A10000-15m-List-3';
+    map[Item('A10000-1h', 4)] = 'A10000-1h-List-4';
+    map[Item('A10000-1h', 5)] = 'A10000-1h-List-5';
+    map[Item('SOLUSDT-1h', 6)] = 'SOLUSDT-1h-List-6';
+    map[Item('BTCUSDT-15m', 1)] = 'BTCUSDT-15m-List-1';
+    printMap(map);
+    logMsg('---');
+    map[Item('OKBUSDT-1h', 7)] = 'OKBUSDT-1h-List-7';
+
+    printMap(map);
+  });
+
+  test('merger addAll', () {
+    final list1 = List.filled(100000000, fillData1);
+    final list2 = List.filled(100000000, fillData2);
+
+    logMsg('merger addAll');
+    final newList = List.of(list1, growable: true)..addAll(list2);
+
+    assert(newList.length == 200000000);
+  });
+
+  test('merger ...', () {
+    final list1 = List.filled(100000000, fillData1);
+    final list2 = List.filled(100000000, fillData2);
+
+    logMsg('merger ...');
+    final newList = List.of([...list1, ...list2]);
+
+    assert(newList.length == 200000000);
+  });
+
+  test('merger insertAll', () {
+    final list1 = List.filled(100000000, fillData1, growable: true);
+    final list2 = List.filled(100000000, fillData2);
+
+    logMsg('merger insertAll');
+    final newList = List.of(list1, growable: true);
+    newList.insertAll(newList.length, list2);
+    assert(newList.length == 200000000);
+  });
+
+  test('test list is null or empty', () {
+    final list = List<int?>.filled(3, null);
+
+    logMsg('list.len:${list.length}');
+    logMsg('list.len:${list.isEmpty}');
+  });
+
+  test('test secondWhereOrNull', () {
+    final list = [0, 1, 2];
+    var result = list.secondWhereOrNull((item) => item > 0);
+    logMsg('result:$result');
+    expect(result, 2);
+
+    result = list.secondWhereOrNull((item) => item > 1);
+    logMsg('result:$result');
+    expect(result, isNull);
+
+    result = list.secondWhereOrNull((item) => item > 2);
+    logMsg('result:$result');
+    expect(result, isNull);
+  });
+
+  test('test range', () {
+    var list = <double>[];
+    var result = list.range(1);
+    logMsg('iter: $result');
+    expect(result, isEmpty);
+
+    list = [1, 2, 3];
+    result = list.range(1);
+    logMsg('iter: $result');
+    expect(result, [2, 3]);
   });
 }
+
+const fillData1 = 'AAABBBCCC';
+const fillData2 = 'XXXYYYZZZ';

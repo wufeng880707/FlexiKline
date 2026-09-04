@@ -51,6 +51,24 @@ CandleModel _candle(int timestamp) => CandleModel(
 }
 
 void main() {
+  test('KlineData.list exposes a read-only view and refreshes after replacement', () {
+    final scene = _scene();
+    addTearDown(scene.data.dispose);
+    addTearDown(scene.manager.dispose);
+
+    scene.data.replace([_candle(2), _candle(1)], slotCount: scene.manager.computedDataCapacity);
+    final firstView = scene.data.list;
+
+    expect(firstView.map((item) => item.ts), [2, 1]);
+    expect(() => firstView.add(firstView.first), throwsUnsupportedError);
+    expect(() => firstView.clear(), throwsUnsupportedError);
+
+    scene.data.replace([_candle(3), _candle(2), _candle(1)], slotCount: scene.manager.computedDataCapacity);
+
+    expect(firstView.map((item) => item.ts), [2, 1]);
+    expect(scene.data.list.map((item) => item.ts), [3, 2, 1]);
+  });
+
   testWidgets('绑定非空数据后 start 不自动计算', (tester) async {
     final scene = _scene();
     scene.data.replace([_candle(2), _candle(1)], slotCount: scene.manager.computedDataCapacity);

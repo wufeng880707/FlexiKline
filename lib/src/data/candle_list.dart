@@ -81,7 +81,10 @@ mixin CandleListData on BaseData {
 
   /// 完整替换蜡烛列表并要求全量计算.
   Range replace(List<ICandleModel> batch, {required int slotCount}) {
-    _list = batch.map((item) => item.toFlexiCandleModel(slotCount, computeMode)).toList(growable: true);
+    replaceList(
+      batch.map((item) => item.toFlexiCandleModel(slotCount, computeMode)).toList(growable: true),
+      slotCount: slotCount,
+    );
     updateState();
     return Range.fullRecompute;
   }
@@ -126,8 +129,12 @@ mixin CandleListData on BaseData {
         _list[i] = merged[i];
       }
     } else {
-      _list = List.of(merged, growable: true)..addAll(list.getRange(start, list.length));
+      replaceList(
+        List.of(merged, growable: true)..addAll(list.getRange(start, list.length)),
+        slotCount: slotCount,
+      );
     }
+    bindSlotRows(slotCount);
     updateState();
     return Range(0, merged.length);
   }
@@ -151,6 +158,7 @@ mixin CandleListData on BaseData {
       _list.length = tailStart;
       _list.addAll(incoming);
     }
+    bindSlotRows(slotCount);
     updateState();
     return Range.fullRecompute;
   }

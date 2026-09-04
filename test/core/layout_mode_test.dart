@@ -230,5 +230,38 @@ void main() {
       expect(c.hasAddedSubIndicator(macdKey), isFalse);
       expect(c.canvasRect.size, equals(const Size(600, 110)));
     });
+
+    test('fixed grid resize repaints without notifying canvasRect listeners every frame', () {
+      const macdKey = ComputedIndicatorKey('macd');
+      final c = _createController();
+      _mount(
+        c,
+        subIndicators: [
+          TestComputedIndicator(key: macdKey, height: 120),
+        ],
+      );
+      addTearDown(c.dispose);
+
+      c.gridConfig = c.gridConfig.copyWith(isAllowDragIndicatorHeight: true);
+      expect(c.showSubIndicator(macdKey), isTrue);
+      expect(c.setFixedLayoutMode(const Size(600, 500)), isTrue);
+
+      final startDy = Iterable<int>.generate(c.canvasRect.height.toInt() + 1)
+          .map((dy) => dy.toDouble())
+          .firstWhere((dy) => c.onGridResizeStart(Offset(20, dy)), orElse: () => -1);
+      expect(startDy, isNot(-1));
+
+      var canvasNotifications = 0;
+      c.canvasRectListenable.addListener(() {
+        canvasNotifications++;
+      });
+
+      final start = Offset(20, startDy);
+      c.onGridResizeUpdate(GestureData.pan(start)..update(start + const Offset(0, 12)));
+      c.onGridResizeUpdate(GestureData.pan(start + const Offset(0, 12))..update(start + const Offset(0, 24)));
+
+      expect(c.canvasRect.size, equals(const Size(600, 500)));
+      expect(canvasNotifications, 0);
+    });
   });
 }

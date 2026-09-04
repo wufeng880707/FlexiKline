@@ -70,13 +70,13 @@ class SARPaintObject<T extends SARIndicator> extends ComputedPaintObject<T>
   MinMax? computeVisibleMinMax(int start, int end) {
     if (!klineData.canPaintChart) return null;
 
-    MinMax? sarMinmax = calcuSarMinmax(
+    final MinMax? sarMinmax = calcuSarMinmax(
       indicator.calcParam,
       start: start,
       end: end,
     );
     if (isInSub) {
-      MinMax? candleMinmax = klineData.calculateMinmax(start, end);
+      final MinMax? candleMinmax = klineData.calculateMinmax(start, end);
       if (candleMinmax != null) return candleMinmax..updateMinMax(sarMinmax);
       if (sarMinmax != null) return sarMinmax..updateMinMax(candleMinmax);
       return null;
@@ -137,8 +137,8 @@ class SARPaintObject<T extends SARIndicator> extends ComputedPaintObject<T>
     final list = klineData.list;
     final len = list.length;
     if (!indicator.calcParam.isValid(len)) return;
-    int start = klineData.start;
-    int end = (klineData.end + 1).clamp(start, len); // 多绘制一根蜡烛
+    final int start = klineData.start;
+    final int end = (klineData.end + 1).clamp(start, len); // 多绘制一根蜡烛
 
     // 注：如果需要在子图中绘制简易蜡烛，可以在这里添加逻辑
 
@@ -182,7 +182,7 @@ class SARPaintObject<T extends SARIndicator> extends ComputedPaintObject<T>
         final borderPaint = Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = appearance.borderWidth
-          ..color = paint.color.withOpacity(0.8);
+          ..color = paint.color.withValues(alpha: 0.8);
         canvas.drawCircle(center, radius, borderPaint);
       }
     }

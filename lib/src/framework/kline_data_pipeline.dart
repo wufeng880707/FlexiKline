@@ -118,12 +118,13 @@ final class KlineDataPipeline with FlexiLog {
     if (_timer == null && _dirty == null && !_urgent) {
       _advanceTick();
     }
+    final shouldDrainImmediately = _started && _phase == _PipelinePhase.idle;
     _pending.addLast((
-      batch: List<ICandleModel>.of(batch, growable: false),
+      batch: shouldDrainImmediately ? batch : List<ICandleModel>.of(batch, growable: false),
       kind: kind,
       allowUrgent: _phase != _PipelinePhase.computing,
     ));
-    if (_started && _phase == _PipelinePhase.idle) _drainPending();
+    if (shouldDrainImmediately) _drainPending();
   }
 
   void _drainPending() {

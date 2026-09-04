@@ -21,10 +21,10 @@ import 'package:flexi_formatter/flexi_formatter.dart';
 import 'package:flutter/foundation.dart';
 
 /// 生成自定义的蜡烛数据
-/// 
+///
 /// [count] 生成数据的数量，默认7条
 /// [interval] 时间粒度配置，用于计算时间戳
-/// 
+///
 /// 返回包含固定价格数据的K线数据列表，主要用于测试和演示
 Future<List<CandleModel>> genCustomCandleList({
   int count = 7,
@@ -120,7 +120,6 @@ Future<List<CandleModel>> genRandomCandleList({
 }) async {
   if (count > 10000) {
     return await compute((List<dynamic> list) async {
-      debugPrint('zp::: genRandomCandleList Begin ${DateTime.now()}');
       final result = await _genRandomCandleList(
         count: list[0],
         inital: list[1],
@@ -131,7 +130,6 @@ Future<List<CandleModel>> genRandomCandleList({
         dateTime: list[6],
         isHistory: list[7],
       );
-      debugPrint('zp::: genRandomCandleList End ${DateTime.now()}');
       return result;
     }, [
       count,
@@ -217,12 +215,12 @@ Future<List<CandleModel>> _genRandomCandleList({
 }
 
 /// 生成极小值的蜡烛数据
-/// 
+///
 /// 生成超出dart中double类型能表示精度之外的数据，主要用于测试高精度计算
-/// 
+///
 /// [count] 生成数据的数量，如果为null则使用JSON数据的全部长度
 /// [exponent] 指数，用于生成极小的数值（除以10的exponent次方）
-/// 
+///
 /// 返回包含极小数值的K线数据列表
 Future<List<CandleModel>> genLocalMinusculeCandleList({
   int? count,

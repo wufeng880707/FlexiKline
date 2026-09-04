@@ -26,6 +26,7 @@ class RSIIndicator extends ComputedIndicator {
     this.tickCount = defaultSubTickCount,
   }) : super(key: const ComputedIndicatorKey('rsi'));
 
+  @override
   final RsiParam calcParam;
   final EdgeInsets tipsPadding;
   final int tickCount;
@@ -110,8 +111,8 @@ class RSIPaintObject<T extends RSIIndicator> extends ComputedPaintObject<T>
     final enabledLines = indicator.calcParam.enabledLines;
     if (enabledLines.isEmpty) return;
     final list = klineData.list;
-    int start = klineData.start;
-    int end = (klineData.end + 1).clamp(start, list.length); // 多绘制一根蜡烛
+    final int start = klineData.start;
+    final int end = (klineData.end + 1).clamp(start, list.length); // 多绘制一根蜡烛
 
     final offset = startCandleDx - candleWidthHalf;
     for (int j = 0; j < enabledLines.length; j++) {
@@ -210,10 +211,10 @@ class RSIPaintObject<T extends RSIIndicator> extends ComputedPaintObject<T>
     Rect? tipsRect,
   }) {
     model ??= offsetToCandle(offset);
-    if (model == null || !model.isValidRsi(dataIndex)) return null;
+    final enabledLines = indicator.calcParam.enabledLines;
+    if (model == null || !model.isValidRsi(dataIndex, enabledLines.length)) return null;
 
     final param = indicator.calcParam;
-    final enabledLines = param.enabledLines;
     final precision = param.display.precision;
     final children = <TextSpan>[];
     double? val;

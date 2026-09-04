@@ -19,7 +19,6 @@ import '../constant.dart';
 import '../extension/functions_ext.dart';
 import '../extension/geometry_ext.dart';
 import '../framework/chart/indicator.dart';
-import '../framework/draw/overlay.dart';
 import '../model/gesture_data.dart';
 import '../utils/algorithm_util.dart';
 import 'flexi_gesture_owner.dart';
@@ -221,49 +220,20 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
 
   /// 点击
   void onTapUp(TapUpDetails details) {
-    if (controller.isDrawVisible) {
-      switch (drawState) {
-        case Drawing():
-          final pointerOffset = drawState.pointerOffset;
-          if (pointerOffset != null && pointerOffset.isFinite) {
-            logd('onTapUp draw(drawing) confirm pointer:$pointerOffset');
-            final data = GestureData.tap(pointerOffset);
-            controller.onDrawConfirm(data);
-            // 绘制点凑齐后状态转为 Editing, 本次点击的手势序列到此结束。
-            if (drawState.isEditing) data.end();
-          }
-          return;
-        case Editing():
-          final offset = details.localPosition;
-          final object = controller.hitTestDrawObject(offset);
-          if (object != null && object != drawState.object) {
-            logd('onTapUp draw(editing) switch object:$object');
-            controller.onDrawSelect(object);
-          } else {
-            logd('onTapUp draw(editing) confirm offset:$offset');
-            final data = GestureData.tap(offset);
-            controller.onDrawConfirm(data);
-            data.end();
-          }
-          return;
-        case Exited():
-          if (controller.drawConfig.allowSelectWhenExit) {
-            final object = controller.hitTestDrawObject(details.localPosition);
-            if (object != null) {
-              logd('onTapUp draw(exited) select object:$object');
-              controller.onDrawSelect(object);
-              return;
-            }
-          }
-          break;
-        case Prepared():
-          final object = controller.hitTestDrawObject(details.localPosition);
-          if (object != null) {
-            logd('onTapUp draw(prepared) select object:$object');
-            controller.onDrawSelect(object);
-            return;
-          }
-      }
+    if (handleDrawTapUp(
+      details,
+      drawingOffset: () => drawState.pointerOffset,
+      onDrawingConfirm: (data) {
+        controller.onDrawConfirm(data);
+        // 绘制点凑齐后状态转为 Editing, 本次点击的手势序列到此结束。
+        if (drawState.isEditing) data.end();
+      },
+      onEditingConfirm: (data) {
+        controller.onDrawConfirm(data);
+        data.end();
+      },
+    )) {
+      return;
     }
 
     if (controller.onBusinessOverlayTap(details.localPosition)) {

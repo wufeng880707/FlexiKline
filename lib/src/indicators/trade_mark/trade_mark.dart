@@ -1,14 +1,12 @@
-library trade_mark;
+library;
 
 import 'dart:math' as math;
 
 import 'package:copy_with_extension/copy_with_extension.dart';
 import 'package:equatable/equatable.dart';
-import 'package:flexi_formatter/flexi_formatter.dart';
 import 'package:flutter/painting.dart';
 
 import '../../core/core.dart';
-import '../../extension/export.dart';
 import '../../framework/export.dart';
 import '../../model/export.dart';
 

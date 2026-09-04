@@ -17,24 +17,16 @@ part of 'obv.dart';
 @visibleForTesting
 extension on FlexiCandleModel {
   /// slot 布局: [obvValue, ma0, ma1, ...]
-  List<double?>? getObvList(int dataIndex, [int? slotLen]) {
-    List<double?>? list = getList<double>(dataIndex);
-    if (list == null && slotLen != null && slotLen > 0) {
-      list = List.filled(slotLen, null, growable: false);
-      setList(dataIndex, list);
-    }
-    return list;
-  }
+  List<double?>? getObvList(int dataIndex, [int? slotLen]) => getTypedSlotList<double>(dataIndex, slotLen);
 
   double? getObvValue(int dataIndex) => getObvList(dataIndex)?.firstOrNull;
 
   bool isValidObv(int dataIndex) => getObvValue(dataIndex) != null;
 
   MinMax? getObvMinmax(int dataIndex) {
-    final list = getObvList(dataIndex);
-    if (list == null) return null;
-    return MinMax.getMinMaxByList(
-      list.map((e) => e != null ? FlexiNum.fromNum(e) : null).toList(),
+    return typedSlotListMinmax<double>(
+      dataIndex,
+      FlexiNum.fromNum,
     );
   }
 }

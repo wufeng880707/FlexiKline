@@ -22,7 +22,9 @@ import 'theme.dart';
 import 'theme_manager.dart';
 
 final themeProvider = StateProvider<FKTheme>((ref) {
-  return ref.watch(themeModeProvider) != ThemeMode.dark ? fkLightTheme : fkDarkTheme;
+  return ref.watch(themeModeProvider) != ThemeMode.dark
+      ? fkLightTheme
+      : fkDarkTheme;
 });
 
 final fkLightTheme = LightFKTheme();
@@ -83,7 +85,7 @@ class LightFKTheme extends FKTheme {
   @override
   Color get lightBg => const Color(0xFF111111);
   @override
-  Color get translucentBg => markBg.withOpacity(0.7);
+  Color get translucentBg => markBg.withValues(alpha: 0.7);
   @override
   Color get cardBg => const Color(0xFFF2F2F2);
   @override
@@ -121,7 +123,7 @@ class DarkFKTheme extends FKTheme {
   @override
   Color get lightBg => const Color(0xFFFFFFFF);
   @override
-  Color get translucentBg => pageBg.withOpacity(0.7);
+  Color get translucentBg => pageBg.withValues(alpha: 0.7);
   @override
   Color get cardBg => const Color(0xFF1A1A1A);
   @override
@@ -150,47 +152,80 @@ class DarkFKTheme extends FKTheme {
 
 extension TextStyleFKTheme on FKTheme {
   /// Text long
-  TextStyle get tls10w400 => TextStyle(color: long, fontSize: 10.sp, fontWeight: FontWeight.w400);
-  TextStyle get tls12w400 => TextStyle(color: long, fontSize: 12.sp, fontWeight: FontWeight.w400);
+  TextStyle get tls10w400 =>
+      TextStyle(color: long, fontSize: 10.sp, fontWeight: FontWeight.w400);
+  TextStyle get tls12w400 =>
+      TextStyle(color: long, fontSize: 12.sp, fontWeight: FontWeight.w400);
 
   /// Text short
-  TextStyle get tss10w400 => TextStyle(color: short, fontSize: 10.sp, fontWeight: FontWeight.w400);
-  TextStyle get tss12w400 => TextStyle(color: short, fontSize: 12.sp, fontWeight: FontWeight.w400);
+  TextStyle get tss10w400 =>
+      TextStyle(color: short, fontSize: 10.sp, fontWeight: FontWeight.w400);
+  TextStyle get tss12w400 =>
+      TextStyle(color: short, fontSize: 12.sp, fontWeight: FontWeight.w400);
 
   /// T1
-  TextStyle get t1s10w400 => TextStyle(color: t1, fontSize: 10.sp, fontWeight: FontWeight.w400);
-  TextStyle get t1s12w400 => TextStyle(color: t1, fontSize: 12.sp, fontWeight: FontWeight.w400);
-  TextStyle get t1s12w500 => TextStyle(color: t1, fontSize: 12.sp, fontWeight: FontWeight.w500);
-  TextStyle get t1s14w400 => TextStyle(color: t1, fontSize: 14.sp, fontWeight: FontWeight.w400);
-  TextStyle get t1s14w500 => TextStyle(color: t1, fontSize: 14.sp, fontWeight: FontWeight.w500);
-  TextStyle get t1s14w700 => TextStyle(color: t1, fontSize: 14.sp, fontWeight: FontWeight.w700);
-  TextStyle get t1s16w400 => TextStyle(color: t1, fontSize: 16.sp, fontWeight: FontWeight.w400);
-  TextStyle get t1s16w500 => TextStyle(color: t1, fontSize: 16.sp, fontWeight: FontWeight.w500);
-  TextStyle get t1s16w700 => TextStyle(color: t1, fontSize: 16.sp, fontWeight: FontWeight.w700);
-  TextStyle get t1s18w500 => TextStyle(color: t1, fontSize: 16.sp, fontWeight: FontWeight.w500);
-  TextStyle get t1s18w600 => TextStyle(color: t1, fontSize: 16.sp, fontWeight: FontWeight.w600);
-  TextStyle get t1s18w700 => TextStyle(color: t1, fontSize: 18.sp, fontWeight: FontWeight.w700);
-  TextStyle get t1s20w700 => TextStyle(color: t1, fontSize: 20.sp, fontWeight: FontWeight.w700);
+  TextStyle get t1s10w400 =>
+      TextStyle(color: t1, fontSize: 10.sp, fontWeight: FontWeight.w400);
+  TextStyle get t1s12w400 =>
+      TextStyle(color: t1, fontSize: 12.sp, fontWeight: FontWeight.w400);
+  TextStyle get t1s12w500 =>
+      TextStyle(color: t1, fontSize: 12.sp, fontWeight: FontWeight.w500);
+  TextStyle get t1s14w400 =>
+      TextStyle(color: t1, fontSize: 14.sp, fontWeight: FontWeight.w400);
+  TextStyle get t1s14w500 =>
+      TextStyle(color: t1, fontSize: 14.sp, fontWeight: FontWeight.w500);
+  TextStyle get t1s14w700 =>
+      TextStyle(color: t1, fontSize: 14.sp, fontWeight: FontWeight.w700);
+  TextStyle get t1s16w400 =>
+      TextStyle(color: t1, fontSize: 16.sp, fontWeight: FontWeight.w400);
+  TextStyle get t1s16w500 =>
+      TextStyle(color: t1, fontSize: 16.sp, fontWeight: FontWeight.w500);
+  TextStyle get t1s16w700 =>
+      TextStyle(color: t1, fontSize: 16.sp, fontWeight: FontWeight.w700);
+  TextStyle get t1s18w500 =>
+      TextStyle(color: t1, fontSize: 16.sp, fontWeight: FontWeight.w500);
+  TextStyle get t1s18w600 =>
+      TextStyle(color: t1, fontSize: 16.sp, fontWeight: FontWeight.w600);
+  TextStyle get t1s18w700 =>
+      TextStyle(color: t1, fontSize: 18.sp, fontWeight: FontWeight.w700);
+  TextStyle get t1s20w700 =>
+      TextStyle(color: t1, fontSize: 20.sp, fontWeight: FontWeight.w700);
 
   /// T2
-  TextStyle get t2s10w400 => TextStyle(color: t2, fontSize: 10.sp, fontWeight: FontWeight.w400);
-  TextStyle get t2s12w400 => TextStyle(color: t2, fontSize: 12.sp, fontWeight: FontWeight.w400);
-  TextStyle get t2s14w400 => TextStyle(color: t2, fontSize: 14.sp, fontWeight: FontWeight.w400);
-  TextStyle get t2s14w500 => TextStyle(color: t2, fontSize: 14.sp, fontWeight: FontWeight.w500);
-  TextStyle get t2s16w400 => TextStyle(color: t2, fontSize: 16.sp, fontWeight: FontWeight.w400);
-  TextStyle get t2s16w500 => TextStyle(color: t2, fontSize: 16.sp, fontWeight: FontWeight.w500);
-  TextStyle get t2s18w500 => TextStyle(color: t2, fontSize: 16.sp, fontWeight: FontWeight.w500);
-  TextStyle get t2s18w600 => TextStyle(color: t2, fontSize: 16.sp, fontWeight: FontWeight.w600);
+  TextStyle get t2s10w400 =>
+      TextStyle(color: t2, fontSize: 10.sp, fontWeight: FontWeight.w400);
+  TextStyle get t2s12w400 =>
+      TextStyle(color: t2, fontSize: 12.sp, fontWeight: FontWeight.w400);
+  TextStyle get t2s14w400 =>
+      TextStyle(color: t2, fontSize: 14.sp, fontWeight: FontWeight.w400);
+  TextStyle get t2s14w500 =>
+      TextStyle(color: t2, fontSize: 14.sp, fontWeight: FontWeight.w500);
+  TextStyle get t2s16w400 =>
+      TextStyle(color: t2, fontSize: 16.sp, fontWeight: FontWeight.w400);
+  TextStyle get t2s16w500 =>
+      TextStyle(color: t2, fontSize: 16.sp, fontWeight: FontWeight.w500);
+  TextStyle get t2s18w500 =>
+      TextStyle(color: t2, fontSize: 16.sp, fontWeight: FontWeight.w500);
+  TextStyle get t2s18w600 =>
+      TextStyle(color: t2, fontSize: 16.sp, fontWeight: FontWeight.w600);
 
   /// T3
-  TextStyle get t3s10w400 => TextStyle(color: t3, fontSize: 10.sp, fontWeight: FontWeight.w400);
-  TextStyle get t3s12w400 => TextStyle(color: t3, fontSize: 12.sp, fontWeight: FontWeight.w400);
-  TextStyle get t3s14w400 => TextStyle(color: t3, fontSize: 14.sp, fontWeight: FontWeight.w400);
-  TextStyle get t3s14w500 => TextStyle(color: t3, fontSize: 14.sp, fontWeight: FontWeight.w500);
-  TextStyle get t3s16w400 => TextStyle(color: t3, fontSize: 16.sp, fontWeight: FontWeight.w400);
-  TextStyle get t3s16w500 => TextStyle(color: t3, fontSize: 16.sp, fontWeight: FontWeight.w500);
-  TextStyle get t3s18w500 => TextStyle(color: t3, fontSize: 16.sp, fontWeight: FontWeight.w500);
-  TextStyle get t3s18w600 => TextStyle(color: t3, fontSize: 16.sp, fontWeight: FontWeight.w600);
+  TextStyle get t3s10w400 =>
+      TextStyle(color: t3, fontSize: 10.sp, fontWeight: FontWeight.w400);
+  TextStyle get t3s12w400 =>
+      TextStyle(color: t3, fontSize: 12.sp, fontWeight: FontWeight.w400);
+  TextStyle get t3s14w400 =>
+      TextStyle(color: t3, fontSize: 14.sp, fontWeight: FontWeight.w400);
+  TextStyle get t3s14w500 =>
+      TextStyle(color: t3, fontSize: 14.sp, fontWeight: FontWeight.w500);
+  TextStyle get t3s16w400 =>
+      TextStyle(color: t3, fontSize: 16.sp, fontWeight: FontWeight.w400);
+  TextStyle get t3s16w500 =>
+      TextStyle(color: t3, fontSize: 16.sp, fontWeight: FontWeight.w500);
+  TextStyle get t3s18w500 =>
+      TextStyle(color: t3, fontSize: 16.sp, fontWeight: FontWeight.w500);
+  TextStyle get t3s18w600 =>
+      TextStyle(color: t3, fontSize: 16.sp, fontWeight: FontWeight.w600);
 }
 
 extension ButtonStyleFKTheme on FKTheme {
