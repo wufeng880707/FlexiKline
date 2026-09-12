@@ -52,7 +52,7 @@ class _OBVCalculator extends ComputedIndicatorCalculator<OBVIndicator> with ObvD
 }
 
 class OBVPaintObject<T extends OBVIndicator> extends ComputedPaintObject<T>
-    with ObvDataMixin, PaintYAxisTicksMixin, PaintYAxisTicksOnCrossMixin {
+    with ObvDataMixin, PaintGridTicksMixin, PaintYAxisTicksOnCrossMixin {
   OBVPaintObject();
 
   @override
@@ -73,8 +73,7 @@ class OBVPaintObject<T extends OBVIndicator> extends ComputedPaintObject<T>
     if (settingConfig.showYAxisTick) {
       paintYAxisTicks(
         canvas,
-        size,
-        tickCount: indicator.tickCount,
+        dys: resolveHorizontalDys(GridTickMode.count(indicator.tickCount)),
         precision: indicator.calcParam.display.precision,
       );
     }

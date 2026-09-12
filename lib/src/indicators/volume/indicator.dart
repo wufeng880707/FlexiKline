@@ -50,7 +50,7 @@ class _VolumeCalculator extends ComputedIndicatorCalculator<VolumeIndicator> wit
 }
 
 class VolumePaintObject<T extends VolumeIndicator> extends ComputedPaintObject<T>
-    with VolumeDataMixin<T>, PaintYAxisTicksMixin, PaintYAxisTicksOnCrossMixin {
+    with VolumeDataMixin<T>, PaintGridTicksMixin, PaintYAxisTicksOnCrossMixin {
   VolumePaintObject();
 
   @override
@@ -74,8 +74,7 @@ class VolumePaintObject<T extends VolumeIndicator> extends ComputedPaintObject<T
     if (settingConfig.showYAxisTick) {
       paintYAxisTicks(
         canvas,
-        size,
-        tickCount: indicator.tickCount,
+        dys: resolveHorizontalDys(GridTickMode.count(indicator.tickCount)),
         precision: indicator.calcParam.display.precision,
       );
     }

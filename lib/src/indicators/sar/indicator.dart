@@ -60,7 +60,7 @@ class _SARCalculator extends ComputedIndicatorCalculator<SARIndicator> with SarD
 }
 
 class SARPaintObject<T extends SARIndicator> extends ComputedPaintObject<T>
-    with SarDataMixin, PaintYAxisTicksMixin, PaintYAxisTicksOnCrossMixin {
+    with SarDataMixin, PaintGridTicksMixin, PaintYAxisTicksOnCrossMixin {
   SARPaintObject();
 
   bool? _isInsub;
@@ -93,8 +93,7 @@ class SARPaintObject<T extends SARIndicator> extends ComputedPaintObject<T>
     if (isInSub && settingConfig.showYAxisTick) {
       paintYAxisTicks(
         canvas,
-        size,
-        tickCount: indicator.tickCount,
+        dys: resolveHorizontalDys(GridTickMode.count(indicator.tickCount)),
         precision: klineData.precision,
       );
     }

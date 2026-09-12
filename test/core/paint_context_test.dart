@@ -64,21 +64,5 @@ void main() {
       expect(actualEnd, expectedEnd);
       controller.moveToPositionCallback = null;
     });
-
-    test('reportChartZoomSlideBarRect respects manual zoom rect config', () {
-      final controller = FlexiKlineController(
-        configuration: FakeFlexiKlineConfiguration(),
-      );
-
-      controller.gestureConfig = controller.gestureConfig.copyWith(
-        isManualSetZoomRect: true,
-      );
-
-      (controller as PaintContext).reportChartZoomSlideBarRect(
-        const Rect.fromLTWH(1, 2, 3, 4),
-      );
-
-      expect(controller.chartZoomSlideBarRect, Rect.zero);
-    });
   });
 }

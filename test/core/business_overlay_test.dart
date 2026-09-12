@@ -58,10 +58,12 @@ void main() {
       expect(controller.onBusinessOverlayTap(const Offset(10, 40)), isTrue);
       expect(controller.businessOverlayState.isEditing, isTrue);
 
-      final firstDrag = GestureData.pan(const Offset(10, 40));
-      expect(controller.onBusinessOverlayDragStart(firstDrag), isTrue);
+      const firstStart = Offset(10, 40);
+      const firstEnd = Offset(10, 80);
+      expect(controller.onBusinessOverlayDragStart(firstStart), isTrue);
       controller.onBusinessOverlayDragUpdate(
-        firstDrag..update(const Offset(10, 80)),
+        firstEnd,
+        firstEnd - firstStart,
       );
       controller.onBusinessOverlayDragEndAction();
 
@@ -71,8 +73,7 @@ void main() {
         80,
       );
 
-      final secondDrag = GestureData.pan(const Offset(10, 80));
-      expect(controller.onBusinessOverlayDragStart(secondDrag), isTrue);
+      expect(controller.onBusinessOverlayDragStart(firstEnd), isTrue);
     });
 
     test('chart horizontal pan repaints business overlay geometry while overlays exist', () async {
@@ -104,8 +105,7 @@ void main() {
         geometryRepaintCount++;
       });
 
-      final pan = GestureData.pan(const Offset(200, 100))..update(const Offset(220, 100));
-      controller.onChartMove(pan);
+      controller.onChartMove(const Offset(20, 0));
 
       expect(geometryRepaintCount, 1);
 
@@ -134,19 +134,17 @@ void main() {
       );
 
       final controller = scenario.controller;
-      controller
-        ..paintDxOffset = controller.maxPaintDxOffset
-        ..addBusinessOverlay(
-          _TestBusinessOverlay(id: 'overlay-1', hitDy: 40),
-        );
+      controller.onChartMove(Offset(controller.maxPaintDxOffset - controller.paintDxOffset, 0));
+      controller.addBusinessOverlay(
+        _TestBusinessOverlay(id: 'overlay-1', hitDy: 40),
+      );
 
       var geometryRepaintCount = 0;
       controller.repaintBusinessOverlayGeometry.addListener(() {
         geometryRepaintCount++;
       });
 
-      final pan = GestureData.pan(const Offset(200, 100))..update(const Offset(220, 100));
-      controller.onChartMove(pan, 0.5);
+      controller.onChartMove(const Offset(20, 0), smoothFactor: 0.5);
 
       expect(controller.paintDxOffset, controller.maxPaintDxOffset);
       expect(

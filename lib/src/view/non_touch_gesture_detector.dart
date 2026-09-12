@@ -13,20 +13,19 @@
 // limitations under the License.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../constant.dart';
 import '../extension/functions_ext.dart';
 import '../extension/geometry_ext.dart';
 import '../framework/chart/indicator.dart';
 import '../framework/draw/overlay.dart';
-import '../kline_controller.dart';
-import '../model/gesture_data.dart';
 import '../utils/algorithm_util.dart';
 import 'gesture_detector_widget.dart';
+import 'non_touch_gesture_owner.dart';
 
 class NonTouchGestureDetector extends GestureDetectorWidget {
   const NonTouchGestureDetector({
@@ -46,105 +45,55 @@ class _NonTouchGestureDetectorState extends GestureDetectorState<NonTouchGesture
   // focus node to capture keyboard events
   final FocusNode _keyboardFocusNode = FocusNode();
 
-  /// 缩放监听数据
-  GestureData? _scaleData;
+  /// 通道 S 的 X 轴 scale session: [initPosition] 必须一轮内稳定,
+  /// `onChartScaleEnd()` 要做 `_setCandleWidth(sync: true)` 与 loadMore 检查。
+  _ScaleSession? _scaleSession;
 
-  /// Cross平移监听数据
-  GestureData? _hoverData;
+  /// 通道 P 的触控板 session: 持有捏合 scale 数据和 [pinching] 标志。
+  /// 与 [_scaleSession] 独立——通道 S 无 pointer session，通道 P 有 start/end 生命周期，
+  /// 混用是旧实现双重消费的来源之一。
+  _TrackpadSession? _trackpad;
 
-  /// 平移监听数据
-  GestureData? _panData;
+  /// 指针最新位置，非空即代表指针在图表内（hover 跟随中）。
+  Offset? _hoverPosition;
 
-  /// 长按监听数据
-  GestureData? _longData;
+  /// 一次拖动 session: 归属在 onPanStart 判定一次, 全程不变。
+  /// 取代原 _panData + _isObjectDragging: 「谁在拖」由 owner 表达。
+  _DragSession? _drag;
 
-  /// PaintObject 是否已认领本次拖动.
-  /// 认领期间蜡烛图不平移、不更新 cross, 松手也不做惯性平移.
-  bool _isObjectDragging = false;
-
-  final _mouseCursor = ValueNotifier(SystemMouseCursors.precise);
-
-  /// 滚轮缩放(zoom)的结束检查定时器：滚轮没有开始/结束事件，滚动停止 1 秒后触发结束动作。
-  Timer? _zoomEndTimer;
-
-  /// 滚轮缩放(scale)的数据重置定时器：滚动停止 1 秒后清空 [_scaleData] 并结束本轮缩放。
-  Timer? _scaleResetTimer;
-
-  void setCursorToPrecise() {
-    _mouseCursor.value = SystemMouseCursors.precise;
-  }
-
-  void setCursorToZoom() {
-    _mouseCursor.value = SystemMouseCursors.resizeUpDown;
-  }
-
-  void setCursorToClick() {
-    _mouseCursor.value = SystemMouseCursors.click;
-  }
-
-  void setCursorToGrabbing() {
-    _mouseCursor.value = SystemMouseCursors.grabbing;
-  }
-
-  void setCursorToMove() {
-    _mouseCursor.value = SystemMouseCursors.move;
-  }
-
-  void setCursorToNone() {
-    _mouseCursor.value = SystemMouseCursors.none;
-  }
+  final ValueNotifier<MouseCursor> _mouseCursor = ValueNotifier(SystemMouseCursors.precise);
 
   @override
   void initState() {
     super.initState();
-    controller.drawStateListenable.addListener(_onDrawStateChanged);
-  }
-
-  @override
-  void onControllerReplaced(FlexiKlineController oldController, FlexiKlineController newController) {
-    oldController.drawStateListenable.removeListener(_onDrawStateChanged);
-    newController.drawStateListenable.addListener(_onDrawStateChanged);
-  }
-
-  void _onDrawStateChanged() {
-    if (!mounted) return;
-
-    /// 控制指针形状
-    switch (drawState) {
-      case Editing():
-        setCursorToClick();
-      case Drawing():
-      case Prepared():
-      case Exited():
-        setCursorToPrecise();
-    }
-
     if (gestureConfig.supportKeyboardShortcuts) {
-      /// 控制KeyboardListener的焦点获取与释放
-      switch (drawState) {
-        case Drawing():
-        case Editing():
-          if (!_keyboardFocusNode.hasFocus) {
-            _keyboardFocusNode.requestFocus();
-          }
-          break;
-        case Prepared():
-        case Exited():
-          if (_keyboardFocusNode.hasFocus) {
-            _keyboardFocusNode.unfocus();
-          }
-          // FocusManager.instance.primaryFocus?.unfocus();
-          break;
-      }
+      // controller 在 widget 树 build 时已经 mounted, 直接注册即可。
+      // 同时监听 lifecycle 以应对 hot-reload 等重建场景。
+      controller.drawStateListenable.addListener(_updateKeyboardFocus);
+      controller.isChartZoomingListenable.addListener(_updateKeyboardFocus);
+    }
+  }
+
+  /// Draw 或 zoom 激活时请求键盘焦点，两者都退出时释放。
+  void _updateKeyboardFocus() {
+    final needFocus = switch (drawState) {
+          Drawing() || Editing() => true,
+          _ => false,
+        } ||
+        controller.isChartZooming;
+
+    if (needFocus && !_keyboardFocusNode.hasFocus) {
+      _keyboardFocusNode.requestFocus();
+    } else if (!needFocus && _keyboardFocusNode.hasFocus) {
+      _keyboardFocusNode.unfocus();
     }
   }
 
   @override
   void dispose() {
-    _zoomEndTimer?.cancel();
-    _scaleResetTimer?.cancel();
-    controller.drawStateListenable.removeListener(_onDrawStateChanged);
-    _mouseCursor.dispose();
+    _scaleSession?.dispose();
+    _scaleSession = null;
+    _trackpad = null;
     _keyboardFocusNode.dispose();
     super.dispose();
   }
@@ -168,10 +117,7 @@ class _NonTouchGestureDetectorState extends GestureDetectorState<NonTouchGesture
       key: const ValueKey('NonTouchListener'),
       behavior: HitTestBehavior.translucent,
 
-      /// 鼠标设备滚轴滚动进行缩放,
-      /// 在Web中:
-      ///   1. 触控板双指同时向上/下进行缩放;
-      ///   2. 触控板双指同时向左/右进行平移(惯性?)
+      /// 鼠标滚轮与 Web 触控板: 纵向占优缩放, 横向占优平移。见 [onPointerSignal]。
       onPointerSignal: onPointerSignal,
 
       /// 触控板的平移、缩放和旋转手势
@@ -179,13 +125,13 @@ class _NonTouchGestureDetectorState extends GestureDetectorState<NonTouchGesture
       onPointerPanZoomUpdate: onPointerPanZoomUpdate,
       onPointerPanZoomEnd: onPointerPanZoomEnd,
 
-      // onPointerMove: onPointerMove,
-      // onPointerDown: onPointerDown,
-
       /// 指针取消: 仅用于回滚 PaintObject 拖动.
       /// [onPanEnd] 在指针被取消时同样会派发(见 monodrag.dart 的 accepted 分支),
       /// 无法从 [DragEndDetails] 区分, 故在此先行回滚, 避免把中断当成提交.
       onPointerCancel: onPointerCancel,
+
+      /// 右键按下: 退出 Y 轴缩放。
+      onPointerDown: onPointerDown,
       child: ValueListenableBuilder(
         valueListenable: _mouseCursor,
         builder: (context, cursor, child) => MouseRegion(
@@ -214,138 +160,97 @@ class _NonTouchGestureDetectorState extends GestureDetectorState<NonTouchGesture
             onPanStart: onPanStart,
             onPanUpdate: onPanUpdate.throttleOnFps,
             onPanEnd: onPanEnd,
-
-            /// 移动 缩放
-            // onScaleStart: onScaleStart,
-            // onScaleUpdate: onScaleUpdate,
-            // onScaleEnd: onScaleEnd,
-            // trackpadScrollCausesScale: true,
-
-            /// 长按
-            onLongPressStart: onLongPressStart,
-            onLongPressMoveUpdate: onLongPressMoveUpdate.throttleOnFps,
-            onLongPressEnd: onLongPressEnd,
           ),
         ),
       ),
     );
   }
 
-  /// 鼠标设备滚轴滚动进行缩放,
-  /// 在Web中:
-  ///   1. 触控板双指同时向上/下进行缩放;
-  ///   2. 触控板双指同时向左/右进行平移(惯性?)
-  ///zp::: web onPointerSignal _TransformedPointerScaleEvent#e6ea9(position: Offset(462.0, 177.0))
+  /// 通道 S: 滚轮与 Web 触控板。
+  ///
+  /// 按 [InteractiveViewer._receivedPointerSignal] 的模式: 每个 signal 事件自成一次
+  /// 完整手势, 无定时器、无 session。注册 [PointerSignalResolver] 消歧——不消费就不注册,
+  /// 这是放行外层 [Scrollable] 滚动的唯一机制。
+  ///
+  /// 一个事件只做一件事: 先按方向分出平移与缩放, 再由归属把缩放分给 Y 轴或 X 轴。
   void onPointerSignal(PointerSignalEvent event) {
-    if (event is PointerScrollEvent) {
-      final offset = event.localPosition;
-      if (!controller.canvasRect.include(offset)) {
-        logw('onPointerSignal $offset is not in the canvas.');
-        _scaleData?.end();
-        _scaleData = null;
-        return;
-      }
+    final position = event.localPosition;
+    if (!controller.canvasRect.include(position)) return;
 
-      final scrollDelta = event.scrollDelta;
-      final dx = scrollDelta.dx.abs();
-      final dy = scrollDelta.dy.abs();
-      if (dy > 1 && dy > dx) {
-        // 说明可能是(鼠标滚轴或触控板双指)向上向下进行缩放
+    // 只认这两种 signal, 且排在归属之前: [NonTouchGestureOwner.resolveAt] 含 hitTest,
+    // 为注定不消费的事件跑它是白费。
+    final scroll = event is PointerScrollEvent ? event.scrollDelta : null;
+    final pinch = event is PointerScaleEvent ? event.scale : null;
+    if (scroll == null && pinch == null) return;
 
-        /// 纵向缩放图表(zoom)
-        if (gestureConfig.enableZoom && controller.chartZoomSlideBarRect.include(offset)) {
-          // 如果命中ZommSlideBar区域, 即代表要进行缩放图表
-          cancelPositionAnimation();
-          if (!controller.isChartZooming && controller.onChartZoomStart(offset, false)) {
-            // 由于没有开始结束事件回调, 此处1秒后执行缩放结束动作-检查.
-            _zoomEndTimer?.cancel();
-            _zoomEndTimer = Timer(const Duration(milliseconds: 1000), () {
-              assert(() {
-                logd('onPointerSignal V>Zoom onChartZoomEnd()');
-                return true;
-              }());
-              controller.onChartZoomEnd();
-            });
-          }
+    // 方向要在意图之前判: 横滑是平移, 不属于任何缩放意图, 也就没有灵敏度标定可言。
+    // 捏合只有比值、没有方向, 恒走纵向路径。
+    final horizontal = scroll != null && scroll.dx.abs() >= scroll.dy.abs() * _kPanDominanceRatio;
 
-          assert(() {
-            logd('onPointerSignal V>Zoom $offset, $scrollDelta');
-            return true;
-          }());
-          controller.onChartZoomUpdate(GestureData.zoom(
-            offset,
-            delta: Offset(
-              scrollDelta.dx,
-              scrollDelta.dy.sign * scaledDecelerate(dy),
-            ),
-          ));
-          return;
-        }
+    final owner = NonTouchGestureOwner.resolveAt(controller, position);
+    final intent = owner.signalIntent(controller, horizontal: horizontal);
+    if (intent == null) return; // 不注册 = 放行外层 Scrollable
 
-        /// 横向缩放图表(scale)，与触摸缩放手势一致受 [GestureConfig.enableScale] 约束.
-        if (gestureConfig.enableScale) {
-          if (_scaleData == null) {
-            /// 转换滚轮为touch设备的缩放速度[0 ~ 1 ~ n]
-            _scaleData = GestureData.signal(
-              offset,
-              position: _resolveScalePosition(offset),
-            );
-
-            /// 由于没有开始结束事件回调, 此处1秒后将[_scaleData]置空, 重新开始测量位置.
-            _scaleResetTimer?.cancel();
-            _scaleResetTimer = Timer(const Duration(milliseconds: 1000), () {
-              assert(() {
-                logd(
-                  'onPointerSignal V>Scale clean _scaleData${_scaleData?.initPosition}',
-                );
-                return true;
-              }());
-              _scaleData?.end();
-              _scaleData = null;
-              controller.onChartScaleEnd();
-
-              /// 检查并加载更多蜡烛数据
-              controller.checkAndLoadMoreCandlesWhenPanEnd();
-            });
-          }
-
-          final newScale = scaledSingal(
-            scrollDelta.dy,
-            gestureConfig.scaleSpeed,
-          );
-
-          assert(() {
-            logd('onPointerSignal V>Scale $offset, $scrollDelta, $newScale');
-            return true;
-          }());
-
-          if (newScale != null) {
-            cancelPositionAnimation();
-            _scaleData!.update(offset, newScale: newScale);
-            controller.onChartScale(_scaleData!);
-          }
-        }
-      } else if (dx > 1 && dx > dy) {
-        // 说明可能是触控板的双指横向移动操作
-        assert(() {
-          logd('onPointerSignal H> $offset, $scrollDelta,');
-          return true;
-        }());
-      }
+    // [amount] 的口径随意图变: 缩放是比值, 平移是像素。`scroll!` 安全: `panX` 蕴含
+    // `horizontal`, 缩放只在 `pinch == null` 时才求值 dy, 两者都蕴含 scroll 非空。
+    final double amount;
+    switch (intent) {
+      case SignalIntent.panX:
+        // 1:1 与外层 [Scrollable] 同口径(它也直接用 scrollDelta), 横滑与页面滚动手感一致。
+        // 取负: dx > 0 是视口朝新数据走, 对应 paintDxOffset 减小。方向由测试固定。
+        amount = -scroll!.dx;
+      // 滚动取指数是为了加法性: `exp(a·k) × exp(b·k) == exp((a+b)·k)`, 碎事件与整格事件累乘到
+      // 同一总倍数, 两种设备手感自动一致。捏合的 `scale` 本身就是比值, 再过一遍曲线是恒等变换,
+      // 白做; 真要调只能加阻尼指数, 而指数取多少得看真机数据。
+      case SignalIntent.zoomY:
+        amount = pinch ?? math.exp(-scroll!.dy * controller.signalZoomCoeffPerPixel);
+      case SignalIntent.scaleX:
+        amount = pinch ?? math.exp(-scroll!.dy / gestureConfig.signalScaleFactor);
     }
+    // 只可能是 dx 与 dy 同为 0 的空事件——它满足横向占优判据却没有位移。缩放的比值恒为正。
+    if (amount == 0) return;
+
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      stopPositionAnimation();
+      switch (intent) {
+        case SignalIntent.zoomY:
+          controller.onChartZoomStep(amount);
+        case SignalIntent.scaleX:
+          _applyScaleStep(position, amount);
+        case SignalIntent.panX:
+          final panned = controller.onChartPanStep(amount);
+          // 指针没动、底下的蜡烛换了, 同一个屏幕位置得按新的 startCandleDx 重新吸附, 否则读数
+          // 停在旧蜡烛上。放在手势层是因为 [ChartBinding.onChartPanStep] 拿不到指针位置, 与
+          // [onPanUpdate] 的 chart 分支同一分工。
+          if (panned) {
+            _hoverPosition = position;
+            controller.onCrossUpdate(position);
+          }
+      }
+    });
   }
 
-  /// 解析缩放的锚定位置：[ScalePosition.auto] 按 [offset] 所在的三分之一区域就近锚定。
-  ///
-  /// 不缓存：非触摸端每次滚轮或触控板手势都是独立的一段，没有触摸端那种「一轮 pointer
-  /// session 内锚点不得改变」的约束。
-  ScalePosition _resolveScalePosition(Offset offset) {
-    final configured = gestureConfig.scalePosition;
-    if (configured != ScalePosition.auto) return configured;
-    final third = controller.canvasRect.width / 3;
-    if (offset.dx < third) return ScalePosition.left;
-    if (offset.dx > third + third) return ScalePosition.right;
-    return ScalePosition.middle;
+  /// 通道 S 的 X 轴缩放: 用可重置 [Timer] 管理 session, 每个事件重置倒计时。
+  void _applyScaleStep(Offset position, double factor) {
+    var session = _scaleSession;
+    if (session == null) {
+      session = _ScaleSession(resolveScalePosition(position.dx));
+      _scaleSession = session;
+    }
+    // 每个事件重置倒计时: 快速连续滚动不会在中途被提前清理(旧实现的缺陷)。
+    session.resetIdleTimer(gestureConfig.scaleSessionTimeout, _endScaleSession);
+
+    // 单次比值口径: 每个 signal 事件自成一次完整缩放, 直接乘。
+    controller.onChartScaleTo(factor, position: session.position, focalDx: position.dx);
+  }
+
+  void _endScaleSession() {
+    _scaleSession?.dispose();
+    _scaleSession = null;
+    controller.onChartScaleEnd();
+
+    /// 检查并加载更多蜡烛数据
+    controller.checkAndLoadMoreCandlesWhenPanEnd();
   }
 
   /// 鼠标Hover进入事件.
@@ -354,54 +259,57 @@ class _NonTouchGestureDetectorState extends GestureDetectorState<NonTouchGesture
     final offset = event.localPosition;
     // if (!controller.canvasRect.include(offset)) return;
 
-    if (_hoverData != null && controller.isDrawVisible && drawState.isOngoing) {
+    if (_hoverPosition != null && controller.isDrawVisible && drawState.isOngoing) {
       logd('onEnter draw: $event');
       if (drawState.object?.pointer != null) {
         drawState.object!.onUpdateDrawPoint(drawState.object!.pointer!, offset);
       }
-      _hoverData!.update(offset);
+      _hoverPosition = offset;
     } else {
       logd('onEnter cross: $event');
-      _hoverData = GestureData.hover(offset);
-      controller.onCrossStart(_hoverData!, force: true);
+      _hoverPosition = offset;
+      controller.onCrossFollow(offset);
     }
   }
 
   /// 鼠标Hover事件.
   /// onMouseHover _TransformedPointerHoverEvent#1614b(position: Offset(86.5, 343.6))
   void onHover(PointerHoverEvent event) {
-    // if (_hoverData == null) return;
     final offset = event.localPosition;
-    _hoverData ??= GestureData.hover(offset);
+    _hoverPosition = offset;
 
-    if (controller.isDrawVisible && drawState.isOngoing) {
-      if (drawState.isEditing) {
-        // 已完成的 DrawObject 由平移([_panData])或长按([_longData])事件修正, hover 不参与.
-        return;
-      }
-      final pointer = drawState.pointer;
-      if (pointer != null && pointer.offset.isFinite) {
-        if (controller.isCrossing) controller.requestCancelCross();
-        // final mainRect = controller.mainRect;
-        // if (!mainRect.include(offset)) {
-        //   offset = offset.clamp(mainRect);
-        // }
-        _hoverData!.update(offset);
-        controller.onDrawUpdate(_hoverData!);
-        return;
-      }
-    } else if (gestureConfig.enableZoom && controller.chartZoomSlideBarRect.include(offset)) {
-      controller.requestCancelCross();
-      setCursorToZoom();
-      return;
-    }
+    final owner = NonTouchGestureOwner.resolveAt(controller, offset);
+    _mouseCursor.value = owner.hoverCursor;
 
-    if (!controller.isCrossing) {
-      setCursorToPrecise();
-      controller.onCrossStart(_hoverData!, force: true);
-    } else {
-      _hoverData!.update(offset);
-      controller.onCrossUpdate(_hoverData!);
+    switch (owner) {
+      case NonTouchGestureOwner.drawDrawing:
+        final pointer = drawState.pointer;
+        if (pointer != null && pointer.offset.isFinite) {
+          if (controller.isCrossing) controller.requestCancelCross();
+          controller.onDrawUpdate(offset);
+        }
+
+      case NonTouchGestureOwner.drawEditing:
+        // 已完成的 DrawObject 由平移([_drag])修正, hover 不参与.
+        return;
+
+      case NonTouchGestureOwner.businessOverlay:
+        controller.requestCancelCross();
+        return;
+
+      case NonTouchGestureOwner.zoomSlider:
+        controller.requestCancelCross();
+
+      case NonTouchGestureOwner.gridResize:
+        controller.requestCancelCross();
+
+      case NonTouchGestureOwner.chart:
+        // 跟随语义: 未开则开、已开则只移动十字线。开启与更新的分工连同「已开时走轻量路径」
+        // 的理由都收在 [CrossBinding.onCrossFollow] 内部, 手势层不重复判 isCrossing。
+        controller.onCrossFollow(offset);
+
+      case NonTouchGestureOwner.paintObject:
+        return;
     }
   }
 
@@ -410,36 +318,62 @@ class _NonTouchGestureDetectorState extends GestureDetectorState<NonTouchGesture
     controller.requestCancelCross();
     logd('onExit $event');
 
-    if (_hoverData == null) return;
+    if (_hoverPosition == null) return;
     if (controller.isDrawVisible && drawState.isOngoing) {
       // 当处在绘制中状态时, 不清理hover指针数据.
       return;
     }
-    _hoverData?.end();
-    _hoverData = null;
+    _hoverPosition = null;
   }
 
   /// 点击
   void onTapUp(TapUpDetails details) {
-    if (handleDrawTapUp(
-      details,
-      drawingOffset: () => drawState.pointerOffset ?? details.localPosition,
-      onDrawingConfirm: (data) {
-        _hoverData = data;
-        controller.onDrawConfirm(data);
-        if (controller.isCrossing) {
-          controller.requestCancelCross();
-        }
-      },
-      onEditingConfirm: (data) {
-        _hoverData = data;
-        controller.onDrawConfirm(data);
-        if (!controller.isCrossing) {
-          controller.onCrossStart(data);
-        }
-      },
-    )) {
-      return;
+    if (controller.isDrawVisible) {
+      switch (drawState) {
+        case Drawing():
+          final offset = drawState.pointerOffset ?? details.localPosition;
+          if (offset.isFinite) {
+            logd('onTapUp draw(drawing) confirm pointer:$offset');
+            _hoverPosition = offset;
+            controller.onDrawConfirm(offset);
+            if (controller.isCrossing) {
+              controller.requestCancelCross();
+            }
+          }
+          return;
+        case Editing():
+          final offset = details.localPosition;
+          final object = controller.hitTestDrawObject(offset);
+          if (object != null && object != drawState.object) {
+            logd('onTapUp draw(editing) switch object:$object');
+            controller.onDrawSelect(object);
+          } else {
+            logd('onTapUp draw(editing) confirm offset:$offset');
+            _hoverPosition = offset;
+            controller.onDrawConfirm(offset);
+            // 指针仍在图表内, 确认后让十字线跟上来。
+            controller.onCrossFollow(offset);
+          }
+          return;
+        case Exited():
+          if (controller.drawConfig.allowSelectWhenExit) {
+            final object = controller.hitTestDrawObject(details.localPosition);
+            if (object != null) {
+              logd('onTapUp draw(exited) select object:$object');
+              controller.onDrawSelect(object);
+              return;
+            }
+          }
+          break;
+        case Prepared():
+          final object = controller.hitTestDrawObject(details.localPosition);
+          if (object != null) {
+            logd('onTapUp draw(prepared) select object:$object');
+            controller.onDrawSelect(object);
+            return;
+          }
+          break;
+      }
     }
 
     if (controller.onBusinessOverlayTap(details.localPosition)) {
@@ -455,371 +389,404 @@ class _NonTouchGestureDetectorState extends GestureDetectorState<NonTouchGesture
     }
   }
 
-  /// 放弃当前 PaintObject 拖动并清理其手势数据. 未在拖动时为空操作.
-  void _cancelObjectDragging() {
-    if (!_isObjectDragging) return;
-    _isObjectDragging = false;
-    controller.onPaintObjectDragCancel();
-    _panData?.end();
-    _panData = null;
-    setCursorToPrecise();
-  }
-
   /// 平移开始.
   void onPanStart(DragStartDetails details) {
-    if (_panData != null && !_panData!.isEnd) {
+    // 触控板捏合期间抑制 pan: 这是通道 P 与通道 D 唯一的耦合点。
+    // DragGestureRecognizer 会自动把 PointerPanZoomUpdateEvent.panDelta 当拖动增量,
+    // 不抑制会导致捏合时图表同时平移。
+    if (_trackpad?.pinching == true) return;
+
+    if (_drag != null) {
       // 如果上次平移或缩放, 还没有结束, 不允许开始.
       logd('onPanStart Currently still panning, ignore!!!');
       return;
     }
     // 由 [DragStartBehavior.down] 保证: 这是 PointerDown 位置, 不含手势识别前的位移.
     final position = details.localPosition;
-    final businessPanData = GestureData.pan(position);
-    if (controller.businessOverlayState.isEditing && controller.onBusinessOverlayDragStart(businessPanData)) {
-      logd('onPanStart businessOverlay drag local:$position');
-      cancelPositionAnimation();
-      setCursorToGrabbing();
-      _panData = businessPanData;
-    } else if (controller.isDrawVisible && drawState.isOngoing) {
-      if (drawState.isDrawing) {
+    final owner = NonTouchGestureOwner.resolveAt(controller, position);
+
+    switch (owner) {
+      case NonTouchGestureOwner.drawDrawing:
         // 未完成的暂不允许移动
         return;
-      }
-      if (drawState.object?.lock == true) return;
-      logd('onPanStart draw > details:$details');
-      _panData = GestureData.pan(position);
-      final result = controller.onDrawMoveStart(_panData!);
-      if (!result) {
-        _panData?.end();
-        _panData = null;
-      }
-    } else if (controller.onPaintObjectDragStart(position)) {
-      // PaintObject 优先按落点认领拖动.
-      logd('onPanStart paintObject drag local:$position');
-      cancelPositionAnimation();
-      setCursorToGrabbing();
-      _panData = GestureData.pan(position);
-      _isObjectDragging = true;
-    } else {
-      logd('onPanStart pan local:$position');
-      cancelPositionAnimation();
-      if (controller.isChartZooming) {
-        setCursorToMove();
-        _panData = GestureData.move(position);
-      } else {
-        setCursorToGrabbing();
-        _panData = GestureData.pan(position);
-      }
+
+      case NonTouchGestureOwner.drawEditing:
+        if (drawState.object?.lock == true) return;
+        logd('onPanStart draw > details:$details');
+        if (!controller.onDrawMoveStart(position)) return;
+        controller.requestCancelCross();
+        _drag = _DragSession(owner, position);
+
+      case NonTouchGestureOwner.paintObject:
+        // PaintObject 优先按落点认领拖动.
+        logd('onPanStart paintObject drag local:$position');
+        if (!controller.onPaintObjectDragStart(position)) return;
+        stopPositionAnimation();
+        _drag = _DragSession(owner, position);
+        _mouseCursor.value = owner.dragCursor(controller);
+
+      case NonTouchGestureOwner.businessOverlay:
+        logd('onPanStart businessOverlay drag local:$position');
+        if (!controller.onBusinessOverlayDragStart(position)) return;
+        stopPositionAnimation();
+        controller.requestCancelCross();
+        _drag = _DragSession(owner, position);
+        _mouseCursor.value = owner.dragCursor(controller);
+
+      case NonTouchGestureOwner.gridResize:
+        logd('onPanStart gridResize local:$position');
+        if (!controller.onGridResizeStart(position)) return;
+        stopPositionAnimation();
+        controller.requestCancelCross();
+        _drag = _DragSession(owner, position);
+        _mouseCursor.value = owner.dragCursor(controller);
+
+      case NonTouchGestureOwner.zoomSlider:
+        // zoomSlider 的拖动暂不接入 _drag。
+        return;
+
+      case NonTouchGestureOwner.chart:
+        logd('onPanStart pan local:$position');
+        stopPositionAnimation();
+        _drag = _DragSession(owner, position);
+        // 缩放态下同一条平移路径会额外消费 dy, 但那由 [ChartBinding.onChartMove] 按
+        // `isChartZooming` 判断, 与手势数据的类型无关; 这里只换光标提示可拖动的方向。
+        _mouseCursor.value = owner.dragCursor(controller);
     }
   }
 
   /// 平移中...
   void onPanUpdate(DragUpdateDetails details) {
-    if (_panData == null) {
-      logd('onPanUpdate panData is empty! details:$details');
+    // 触控板捏合期间抑制 pan: 捏合可能在拖动已开始之后才被检测到(scale 变化需要
+    // 越过阈值), 此时必须放弃本轮已建立的 _drag session 并回滚位移。
+    if (_trackpad?.pinching == true) {
+      if (_drag != null && _drag!.owner == NonTouchGestureOwner.chart) {
+        stopPositionAnimation();
+        _drag = null;
+        // 重置 smoothFactor 但不触发惯性——这不是正常结束, 是中途让出。
+        controller.onPanEnd();
+        _mouseCursor.value = SystemMouseCursors.precise;
+      }
       return;
     }
-    // assert(() {
-    //   logd('onPanUpdate move> ${DateTime.now().millisecond} > $details');
-    //   return true;
-    // }());
-    if (controller.isDraggingBusinessOverlay) {
-      _panData!.update(details.localPosition);
-      controller.onBusinessOverlayDragUpdate(_panData!);
-    } else if (_isObjectDragging) {
-      // 不做区域钳制: 是否限制在图表内由绘制对象自行决定.
-      _panData!.update(details.localPosition);
-      controller.onPaintObjectDragUpdate(_panData!);
-    } else if (controller.isDrawVisible && drawState.isOngoing) {
-      _panData!.update(details.localPosition.clamp(controller.mainRect));
-      controller.onDrawMoveUpdate(_panData!);
-    } else {
-      _panData!.update(details.localPosition.clamp(controller.canvasRect));
-      controller.onChartMove(
-        _panData!,
-        gestureConfig.tolerance.effectivePanSmoothFactor,
-      );
-      controller.onCrossUpdate(_panData!);
+
+    final drag = _drag;
+    if (drag == null) {
+      logd('onPanUpdate no drag session! details:$details');
+      return;
+    }
+
+    switch (drag.owner) {
+      case NonTouchGestureOwner.paintObject:
+        // 不做区域钳制: 是否限制在图表内由绘制对象自行决定.
+        final position = details.localPosition;
+        controller.onPaintObjectDragUpdate(position, position - drag.last);
+        drag.last = position;
+
+      case NonTouchGestureOwner.businessOverlay:
+        final position = details.localPosition;
+        controller.onBusinessOverlayDragUpdate(position, position - drag.last);
+        drag.last = position;
+
+      case NonTouchGestureOwner.drawEditing:
+        final position = details.localPosition.clamp(controller.mainRect);
+        controller.onDrawMoveUpdate(position, position - drag.last);
+        drag.last = position;
+
+      case NonTouchGestureOwner.chart:
+        final position = details.localPosition.clamp(controller.canvasRect);
+        controller.onChartMove(
+          position - drag.last,
+          smoothFactor: gestureConfig.tolerance.effectivePanSmoothFactor,
+        );
+        drag.last = position;
+        controller.onCrossUpdate(position);
+
+      case NonTouchGestureOwner.gridResize:
+        final position = details.localPosition;
+        controller.onGridResizeUpdate(position.dy - drag.last.dy);
+        drag.last = position;
+
+      case NonTouchGestureOwner.drawDrawing:
+      case NonTouchGestureOwner.zoomSlider:
+        // 这些归属在 onPanStart 里已返回，不可能到这里。
+        break;
     }
   }
 
   /// 平移结束.
   void onPanEnd(DragEndDetails details) {
-    if (_panData == null) {
-      logd('onPanEnd panData is empty! details:$details');
+    final drag = _drag;
+    if (drag == null) {
+      logd('onPanEnd no drag session! details:$details');
       return;
     }
 
-    if (controller.isDraggingBusinessOverlay) {
-      logd('onPanEnd businessOverlay drag end.');
-      controller.onBusinessOverlayDragEndAction();
-      _panData?.end();
-      _panData = null;
-      setCursorToPrecise();
-      return;
+    switch (drag.owner) {
+      case NonTouchGestureOwner.paintObject:
+        logd('onPanEnd paintObject drag end.');
+        controller.onPaintObjectDragEnd();
+        _drag = null;
+        _mouseCursor.value = SystemMouseCursors.precise;
+        // 拖动的是绘制对象而非蜡烛图: 不做惯性平移, 也不检查 loadMore.
+        return;
+
+      case NonTouchGestureOwner.businessOverlay:
+        logd('onPanEnd businessOverlay drag end.');
+        if (drag.canceled) {
+          controller.onBusinessOverlayDragCancel();
+        } else {
+          controller.onBusinessOverlayDragEndAction();
+        }
+        _drag = null;
+        _mouseCursor.value = SystemMouseCursors.precise;
+        return;
+
+      case NonTouchGestureOwner.drawEditing:
+        controller.onDrawMoveEnd();
+        _drag = null;
+        return;
+
+      case NonTouchGestureOwner.chart:
+        // <0: 从右向左滑动; >0: 从左向右滑动.
+        final velocity = details.velocity.pixelsPerSecond.dx;
+        final inertial = resolveInertialPan(velocity, canceled: drag.canceled);
+
+        if (inertial == null) {
+          logd('onPanEnd no inertial movement, velocity:$velocity canceled:${drag.canceled}');
+          _drag = null;
+          controller.onPanEnd();
+          _mouseCursor.value = SystemMouseCursors.precise;
+          controller.checkAndLoadMoreCandlesWhenPanEnd();
+          return;
+        }
+
+        final (:distance, :duration) = inertial;
+        controller.checkAndLoadMoreCandlesWhenPanEnd(panDistance: distance, panDuration: duration);
+        logi('onPanEnd inertial movement, velocity:$velocity distance:$distance duration:$duration');
+
+        final from = drag.last.dx;
+        animateToPosition(
+          from,
+          from + distance,
+          panDuration: Duration(milliseconds: duration),
+          tolerance: gestureConfig.tolerance,
+          onCompleted: () {
+            _drag = null;
+            controller.onPanEnd();
+
+            _mouseCursor.value = SystemMouseCursors.precise;
+          },
+        );
+
+      case NonTouchGestureOwner.gridResize:
+        logd('onPanEnd gridResize end.');
+        controller.onGridResizeEnd();
+        _drag = null;
+        _mouseCursor.value = SystemMouseCursors.precise;
+        return;
+
+      case NonTouchGestureOwner.drawDrawing:
+      case NonTouchGestureOwner.zoomSlider:
+        // 这些归属在 onPanStart 里已返回，不可能到这里。
+        break;
     }
-
-    if (_isObjectDragging) {
-      logd('onPanEnd paintObject drag end.');
-      _isObjectDragging = false;
-      controller.onPaintObjectDragEnd();
-      _panData?.end();
-      _panData = null;
-      setCursorToPrecise();
-      // 拖动的是绘制对象而非蜡烛图: 不做惯性平移, 也不检查 loadMore.
-      return;
-    }
-
-    if (controller.isDrawVisible && drawState.isOngoing) {
-      controller.onDrawMoveEnd();
-      _panData?.end();
-      _panData = null;
-      return;
-    } else if (_panData!.isMove) {
-      _panData?.end();
-      _panData = null;
-      setCursorToPrecise();
-      return;
-    }
-
-    // <0: 从右向左滑动; >0: 从左向右滑动.
-    final velocity = details.velocity.pixelsPerSecond.dx;
-    final tolerance = gestureConfig.tolerance;
-    final panDistance = velocity * tolerance.distanceFactor;
-    final panDuration = calcuInertialPanDuration(panDistance, maxDuration: tolerance.maxDuration);
-    final canInertialPan = gestureConfig.enableInertialPan &&
-        controller.klineData.isNotEmpty &&
-        !(velocity < 0 && !controller.canPanRTL) &&
-        !(velocity > 0 && !controller.canPanLTR) &&
-        // 平移距离为 0 或不足 1ms, 无需继续平移.
-        panDistance.abs() >= precisionError &&
-        panDuration > 1;
-
-    if (!canInertialPan) {
-      logd('onPanEnd no inertial movement, velocity:$velocity distance:$panDistance');
-      _panData?.end();
-      _panData = null;
-      controller.onPanEnd();
-      setCursorToPrecise();
-      controller.checkAndLoadMoreCandlesWhenPanEnd();
-      return;
-    }
-
-    controller.checkAndLoadMoreCandlesWhenPanEnd(panDistance: panDistance, panDuration: panDuration);
-    logi('onPanEnd inertial movement, velocity:$velocity distance:$panDistance duration:$panDuration');
-
-    animateToPosition(
-      _panData!.offset.dx,
-      _panData!.offset.dx + panDistance,
-      panDuration: Duration(milliseconds: panDuration),
-      tolerance: tolerance,
-      onCompleted: () {
-        _panData?.end();
-        _panData = null;
-        controller.onPanEnd();
-
-        setCursorToPrecise();
-      },
-    );
   }
 
+  /// 通道 P: 原生触控板手势开始。
+  ///
+  /// 只取捏合分量, pan 分量由 [GestureDetector] 的通道 D 兜住(免费拿 velocity tracker
+  /// 惯性)。[_trackpad] 与 [_scaleSession] 独立, 不共用字段。
   void onPointerPanZoomStart(PointerPanZoomStartEvent event) {
     final offset = event.localPosition;
     if (!controller.canvasRect.include(offset)) {
       logw('onPointerPanZoomStart $offset is not in the canvas.');
-      _scaleData?.end();
-      _scaleData = null;
       return;
     }
 
     if (gestureConfig.enableScale) {
-      cancelPositionAnimation();
+      stopPositionAnimation();
       logd('onPointerPanZoomStart $event > ${event.localPosition}');
-      _scaleData = GestureData.scale(
-        offset,
-        position: _resolveScalePosition(offset),
-      );
+      _trackpad = _TrackpadSession(resolveScalePosition(offset.dx));
     }
   }
 
-  /// 触控板事件更新
-  /// [Flutter Trackpad Gestures](https://docs.google.com/document/d/1oRvebwjpsC3KlxN1gOYnEdxtNpQDYpPtUFAkmTUe-K8/edit?resourcekey=0-pt4_T7uggSTrsq2gWeGsYQ)
-  /// 支持平台: iPadOs, MacOs, ChromeOs, Windows, Linux,
-  /// 注: Web不支持.
-  /// [PointerPanZoomUpdateEvent] 将包含一些额外字段，用于表示平移、缩放和旋转手势的组合。
-  ///   手势的总平移偏移量
-  ///   final Offset pan;
-  ///   自上一个事件以来平移偏移量的变化量
-  ///   final Offset panDelta;
-  ///   手势的缩放比例
-  ///   final double scale;
-  ///   到目前为止手势旋转的弧度量
-  ///   final double rotation;
+  /// 通道 P: 原生触控板手势更新。
+  ///
+  /// pinching 判定用**累积偏离阈值**而非帧间变化量: `(event.scale - 1.0).abs()` 超过
+  /// [_kPinchThreshold] 才置位。双指横滑时 scale 围绕 1.0 微波动(通常 < 0.02), 不会越过
+  /// 0.05 的阈值; 真正的捏合会使 scale 快速偏离 1.0(放大到 1.1、缩小到 0.9)。
   void onPointerPanZoomUpdate(PointerPanZoomUpdateEvent event) {
-    if (_scaleData == null) {
-      logd('onPointerPanZoomUpdate scaleData is empty! $event ${event.scale}');
+    final session = _trackpad;
+    if (session == null) {
+      logd('onPointerPanZoomUpdate trackpad is empty! $event ${event.scale}');
       return;
     }
 
-    if (gestureConfig.enableScale && _scaleData!.isScale) {
-      final newScale = scaledDecelerate(event.scale);
-      final change = event.scale - _scaleData!.scale;
-      // assert(() {
-      //   logd(
-      //     "onPointerPanZoomUpdate scale ${event.scale}>$newScale change:$change",
-      //   );
-      //   return true;
-      // }());
-      if (change.abs() > 0.01) {
-        _scaleData!.update(
-          event.localPosition,
-          newScale: newScale,
+    if (!gestureConfig.enableScale) return;
+
+    // 累积偏离判定: PanZoomStart 时 scale 恒为 1.0, 真正的捏合会持续偏离。
+    if (!session.pinching && (event.scale - 1.0).abs() > _kPinchThreshold) {
+      session.pinching = true;
+    }
+
+    if (session.pinching) {
+      // 阈值判在 raw 口径, 增量传 decelerated 口径: 两个口径各有用途, 不能合并成一个字段。
+      if ((event.scale - session.lastRawScale).abs() > 0.001) {
+        session.lastRawScale = event.scale;
+        final newScale = scaledDecelerate(event.scale);
+        // 累积比例口径: 传帧间增量, 由 onChartScaleBy 加到蜡烛宽度上。
+        controller.onChartScaleBy(
+          newScale - session.lastScale,
+          position: session.position,
+          focalDx: event.localPosition.dx,
         );
-        controller.onChartScale(_scaleData!);
+        session.lastScale = newScale;
       }
     }
   }
 
+  /// 通道 P: 原生触控板手势结束。[pinching] 随 session 销毁自动清零。
   void onPointerPanZoomEnd(PointerPanZoomEndEvent event) {
-    if (_scaleData == null) {
-      logd('onPointerPanZoomEnd scaledata is empty! > event:$event');
+    final session = _trackpad;
+    if (session == null) {
+      logd('onPointerPanZoomEnd trackpad is empty! > event:$event');
       return;
     }
 
-    if (_scaleData!.isScale) {
-      logd('onPointerPanZoomEnd scale. ${event.localPosition}');
-      _scaleData?.end();
-      _scaleData = null;
+    logd('onPointerPanZoomEnd pinching:${session.pinching} ${event.localPosition}');
+    if (session.pinching) {
       controller.onChartScaleEnd();
     }
+    _trackpad = null;
   }
 
-  /// 长按
-  void onLongPressStart(LongPressStartDetails details) {
-    if (!gestureConfig.enableLongPress) {
-      logd('onLongPressStart ignore! > longPress disabled');
-      return;
-    }
-
-    if (controller.isDrawVisible && drawState.isOngoing) {
-      if (drawState.isDrawing) {
-        // 未完成的暂不允许移动
-        return;
-      }
-      if (drawState.object?.lock == true) return;
-      logd('onLongPressStart draw > details:$details');
-      _longData = GestureData.long(details.localPosition);
-      final result = controller.onDrawMoveStart(_longData!);
-      if (!result) {
-        _longData?.end();
-        _longData = null;
-      } else {
-        setCursorToNone();
-      }
-    } else if (controller.onGridResizeStart(details.localPosition)) {
-      _longData = GestureData.long(details.localPosition);
-      controller.requestCancelCross();
-      setCursorToNone();
-    } else {
-      logd('onLongPressStart cross > details:$details');
-      controller.requestCancelCross();
-      _longData = GestureData.long(details.localPosition);
-      final result = controller.onCrossStart(_longData!);
-      if (!result) {
-        _longData?.end();
-        _longData = null;
-      } else {
-        setCursorToNone();
-      }
-    }
-  }
-
-  void onLongPressMoveUpdate(LongPressMoveUpdateDetails details) {
-    final data = _longData;
-    if (!gestureConfig.enableLongPress || data == null) return;
-    // 三条分支共用同一份长按数据, 位置更新与分派无关, 提到分支之前.
-    data.update(details.localPosition);
-    if (controller.isDraggingBusinessOverlay) {
-      controller.onBusinessOverlayDragUpdate(data);
-    } else if (controller.isDrawVisible && drawState.isOngoing) {
-      controller.onDrawMoveUpdate(data);
-    } else if (controller.isStartDragGrid) {
-      controller.onGridResizeUpdate(data);
-    } else {
-      controller.onCrossUpdate(data);
-    }
-  }
-
-  void onLongPressEnd(LongPressEndDetails details) {
-    if (!gestureConfig.enableLongPress || _longData == null) {
-      logd('onLongPressEnd ignore! > details:$details');
-      return;
-    }
-    // assert(() {
-    //   logd("onLongPressEnd details:$details");
-    //   return true;
-    // }());
-    if (controller.isDraggingBusinessOverlay) {
-      controller.onBusinessOverlayDragEndAction();
-      setCursorToPrecise();
-    } else if (controller.isDrawVisible && drawState.isOngoing) {
-      controller.onDrawMoveEnd();
-      if (drawState.isEditing) setCursorToClick();
-    } else if (controller.isStartDragGrid) {
-      controller.onGridResizeEnd();
-      setCursorToPrecise();
-    } else {
-      // 长按结束, 尝试取消Cross事件.
-      controller.requestCancelCross();
-      setCursorToPrecise();
-    }
-
-    _longData?.end();
-    _longData = null;
-  }
-
-  void onScaleStart(ScaleStartDetails details) {
-    logd('onScaleStart $details');
-  }
-
-  void onScaleUpdate(ScaleUpdateDetails details) {
-    logd('onScaleUpdate $details');
-  }
-
-  void onScaleEnd(ScaleEndDetails details) {
-    logd('onScaleEnd $details');
-  }
-
-  void onPointerMove(PointerMoveEvent event) {
-    logd('onPointerMove $event');
-  }
-
+  /// 右键按下: 退出 Y 轴缩放。
+  ///
+  /// 用 [Listener.onPointerDown] 而非 [GestureDetector.onSecondaryTap] 以避免与
+  /// pan recognizer 的竞技场冲突。只处理 secondary button, primary 留给 GestureDetector。
   void onPointerDown(PointerDownEvent event) {
-    logd('onPointerDown $event');
+    if (event.buttons == kSecondaryMouseButton && controller.isChartZooming) {
+      logd('onPointerDown secondary > exit zoom');
+      controller.exitChartZoom();
+    }
   }
 
   void onPointerCancel(PointerCancelEvent event) {
     logd('onPointerCancel $event');
-    if (controller.isDraggingBusinessOverlay) {
-      controller.onBusinessOverlayDragCancel();
-      _panData?.end();
-      _panData = null;
-      setCursorToPrecise();
+    final drag = _drag;
+    if (drag == null) return;
+
+    if (drag.owner == NonTouchGestureOwner.paintObject) {
+      // 立刻回滚, 不能等 [onPanEnd]: 那里会把中断当成一次提交。
+      controller.onPaintObjectDragCancel();
+      _drag = null;
+      _mouseCursor.value = SystemMouseCursors.precise;
       return;
     }
-    // 回滚正在进行的 PaintObject 拖动, 避免 [onPanEnd] 把中断当成提交.
-    _cancelObjectDragging();
+
+    if (drag.owner == NonTouchGestureOwner.businessOverlay) {
+      controller.onBusinessOverlayDragCancel();
+      _drag = null;
+      _mouseCursor.value = SystemMouseCursors.precise;
+      return;
+    }
+
+    // 其余归属留给各自的 [onPanEnd] 收尾, 这里只记下事实。
+    drag.canceled = true;
   }
 
   void onKeyEvent(KeyEvent event) {
     if (event is KeyUpEvent) {
       if (event.logicalKey == LogicalKeyboardKey.escape) {
-        // ESC按键
         logd('onKeyEvent > ESC');
-        if (drawState.isOngoing) {
+        // 优先退出 zoom; 其次退出 draw。
+        if (controller.isChartZooming) {
+          controller.exitChartZoom();
+        } else if (drawState.isOngoing) {
           controller.prepareDraw(force: true);
         }
       }
     }
   }
+}
+
+/// 捏合判定的累积偏离阈值: `(event.scale - 1.0).abs()` 超过此值才视为捏合。
+///
+/// 双指横滑时 scale 围绕 1.0 微波动(通常 < 0.02), 0.05 留 2.5 倍余量;
+/// 真正捏合时 scale 快速偏离 1.0(放大到 1.1+、缩小到 0.9-), 识别延迟可忽略。
+const _kPinchThreshold = 0.05;
+
+/// 滚轮事件判为横向平移所需的横向占优比例: `|dx| >= |dy| × _kPanDominanceRatio`。
+/// 取 2 即约 26.57° 的横向锥。
+///
+/// 不复用 [GestureConfig.panClaimRatio]: 那里的二分是「平移 vs 放弃给外层」, 这里是
+/// 「平移 vs 缩放」, 两边都消费事件。暂用常量不开配置, 等真机反馈说 2:1 不合适再提升。
+const _kPanDominanceRatio = 2;
+
+/// 通道 D 的一次拖动 session：归属在 `onPanStart` 判定一次，全程不变。
+class _DragSession {
+  _DragSession(this.owner, this.last);
+
+  final NonTouchGestureOwner owner;
+
+  /// 上一帧位置：既是帧间增量的基准，也是惯性平移的起点。
+  ///
+  /// Controller API 只接受已算好的增量，差分基准因此归手势层持有。
+  Offset last;
+
+  /// 本轮是否出现过 [PointerCancelEvent]。
+  ///
+  /// `DragGestureRecognizer` 在指针被取消时同样派发 `onPanEnd`，且无法从 [DragEndDetails]
+  /// 区分，所以必须由外层 [Listener] 记下这个事实——它在命中路径中先于 `GestureBinding`
+  /// 收到同一个事件，写入一定早于 `onPanEnd`。当前只有 chart 平移消费它（不做惯性平移）。
+  bool canceled = false;
+}
+
+/// 通道 S 的 X 轴 scale session。
+///
+/// [position] 必须一轮内稳定（锚定三分区），且 [onChartScaleEnd] 要做
+/// `_setCandleWidth(sync: true)` 与 loadMore 检查。所以 session 不能取消——改的只是用
+/// **可重置 [Timer]** 替代 `Future.delayed`。
+///
+/// 不存缩放基准：signal 是单次比值口径，每个事件自成一次完整缩放。
+class _ScaleSession {
+  _ScaleSession(this.position);
+
+  final ScalePosition position;
+  Timer? _idleTimer;
+
+  void resetIdleTimer(Duration timeout, VoidCallback onTimeout) {
+    _idleTimer?.cancel();
+    _idleTimer = Timer(timeout, onTimeout);
+  }
+
+  void dispose() {
+    _idleTimer?.cancel();
+    _idleTimer = null;
+  }
+}
+
+/// 通道 P 的触控板 session。
+///
+/// [pinching] 是通道 P 与通道 D 唯一的耦合点: 一旦 `event.scale` 累积偏离 1.0 超过
+/// [_kPinchThreshold] 即置位, 本轮通道 D 的 [onPanStart] / [onPanUpdate] 看到它就
+/// 直接返回, 避免捏合时图表同时平移。session 结束时 [_trackpad] 被置 null,
+/// [pinching] 随之失效。
+class _TrackpadSession {
+  _TrackpadSession(this.position);
+
+  final ScalePosition position;
+
+  /// 一旦检测到捏合即置 true, 本轮不再放行通道 D 的 pan。
+  bool pinching = false;
+
+  /// 上一次的原始 `event.scale`，用于帧间变化量的阈值判定（raw 口径）。
+  /// 初始 1.0: PanZoomStart 时 scale 恒为 1。
+  double lastRawScale = 1.0;
+
+  /// 上一次减速后的比例，`onChartScaleBy` 的增量基准（decelerated 口径）。
+  ///
+  /// 与 [lastRawScale] 是两个口径、两个用途：前者判「动没动」，后者算「动了多少」。
+  double lastScale = 1.0;
 }

@@ -257,6 +257,10 @@ class _BitKlinePageState extends ConsumerState<BitKlinePage>
               ),
               FlexiKlineWidget(
                 controller: controller,
+                candle: configuration.candle,
+                time: configuration.time,
+                mainIndicators: configuration.mainIndicators,
+                subIndicators: configuration.subIndicators,
                 decoration: const BoxDecoration(
                   image: DecorationImage(
                     image: AssetImage(Images.logo),
@@ -265,11 +269,13 @@ class _BitKlinePageState extends ConsumerState<BitKlinePage>
                     opacity: 0.1,
                   ),
                 ),
-                mainBackgroundView: const FlexiKlineMarkView(
+                mainBackgroundBuilder: (context, controller) =>
+                    const FlexiKlineMarkView(
                   alignment: AlignmentDirectional.center,
                   showLogo: false,
                 ),
-                mainForegroundViewBuilder: _buildKlineMainForgroundView,
+                mainForegroundBuilder: (context, controller) =>
+                    _buildKlineMainForgroundView(context),
                 onDoubleTap: openLandscapePage,
                 drawToolbar: FlexiKlineDrawToolbar(
                   controller: controller,

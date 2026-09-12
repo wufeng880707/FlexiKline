@@ -412,7 +412,7 @@ class BitFlexiKlineConfiguration
     return super.genGestureConfig(gesture).copyWith(
           tolerance: ToleranceConfig(distanceFactor: 0.5),
           enableZoom: true,
-          isManualSetZoomRect: false,
+          useCustomZoomRect: false,
         );
   }
 

@@ -22,6 +22,10 @@ class CandleIndicator extends CandleBaseIndicator {
     super.height = defaultMainIndicatorHeight,
     super.padding = defaultMainIndicatorPadding,
 
+    // 主区网格线: 横线即价格刻度线, 竖线是几何参考线.
+    super.horizontalGrid = CandleBaseIndicator.defaultHorizontalGrid,
+    super.verticalGrid = CandleBaseIndicator.defaultVerticalGrid,
+
     // 最高价
     this.high = const MarkConfig(
       spacing: 2,
@@ -122,6 +126,7 @@ class CandleIndicator extends CandleBaseIndicator {
       radius: 2,
       width: 0,
       borderWidth: 2,
+      borderOpacity: 0.5,
     ),
 
     /// 使用蜡烛颜色做为Latest的背景
@@ -258,8 +263,6 @@ class CandlePaintObject<T extends CandleIndicator> extends CandleBasePaintObject
 
   @override
   MinMax? computeVisibleMinMax(int start, int end) {
-    if (!klineData.canPaintChart) return null;
-
     final minmax = klineData.calculateMinmax(start, end);
     _maxHigh = minmax?.max;
     _minLow = minmax?.min;
@@ -307,11 +310,6 @@ class CandlePaintObject<T extends CandleIndicator> extends CandleBasePaintObject
             paintLatestPoint(canvas, size);
         }
     }
-
-    /// 绘制价钱刻度数据
-    if (settingConfig.showYAxisTick) {
-      paintYAxisPriceLabels(canvas, size);
-    }
   }
 
   @override
@@ -330,6 +328,17 @@ class CandlePaintObject<T extends CandleIndicator> extends CandleBasePaintObject
     );
   }
 
+  // 格式化Y轴价钱刻度值.
+  @override
+  String formatTicksValue(FlexiNum value, {required int precision}) {
+    return formatPrice(
+      value.toDecimal(),
+      precision: precision,
+      cutInvalidZero: false,
+      enableGrouping: true,
+    );
+  }
+
   // onCross时, 格式化Y轴上的标记值.
   @override
   String formatTicksValueOnCross(FlexiNum value, {required int precision}) {
@@ -342,11 +351,6 @@ class CandlePaintObject<T extends CandleIndicator> extends CandleBasePaintObject
 
   /// 绘制蜡烛柱状图
   void paintCandleBars(Canvas canvas, Size size, ChartBarStyle style) {
-    if (!klineData.canPaintChart) {
-      logw('paintCandleBars Data.list is empty or Index is out of bounds');
-      return;
-    }
-
     final start = klineData.start;
     final end = klineData.end;
 
@@ -361,8 +365,8 @@ class CandlePaintObject<T extends CandleIndicator> extends CandleBasePaintObject
     for (var i = start; i < end; i++) {
       m = klineData[i];
       final dx = offset - (i - start) * candleActualWidth;
-      final highY = valueToDy(m.high);
-      final lowY = valueToDy(m.low);
+      final highY = valueToDy(m.high, correct: false);
+      final lowY = valueToDy(m.low, correct: false);
       paintCandleBar(
         canvas,
         m,
@@ -450,65 +454,6 @@ class CandlePaintObject<T extends CandleIndicator> extends CandleBasePaintObject
     );
   }
 
-  /// 缓存价钱刻度文本区域, 用于定位缩放拖拽条区域
-  Rect? _zoomSlideBarRect;
-
-  static const double _minZoomSlideBarHitWidth = 44.0;
-
-  /// 绘制蜡烛图右侧价钱刻度
-  /// 根据Grid horizontal配置来绘制, 保证在grid.horizontal线之上.
-  void paintYAxisPriceLabels(Canvas canvas, Size size) {
-    final dyStep = drawableRect.height / gridConfig.horizontal.count;
-    final dx = chartRect.right;
-    double dy = 0;
-    double maxTickWidth = 0.0;
-    for (int i = 1; i <= gridConfig.horizontal.count; i++) {
-      dy = i * dyStep;
-      final price = dyToValue(dy);
-      if (price == null) continue;
-
-      final text = formatPrice(
-        price.toDecimal(),
-        precision: klineData.precision,
-        cutInvalidZero: false,
-        enableGrouping: true,
-      );
-
-      final ticksText = defTicksTextConfig;
-
-      final size = canvas.drawTextArea(
-        offset: Offset(
-          dx,
-          dy - ticksText.areaHeight, // 绘制在刻度线之上
-        ),
-        drawDirection: DrawDirection.rtl,
-        drawableRect: drawableRect,
-        text: text,
-        textConfig: ticksText,
-        themeTextColor: theme.ticksTextColor,
-      );
-
-      if (size.width > maxTickWidth) maxTickWidth = size.width;
-    }
-
-    final hitWidth = maxTickWidth < _minZoomSlideBarHitWidth ? _minZoomSlideBarHitWidth : maxTickWidth;
-    final slideBarRect = Rect.fromLTWH(
-      drawableRect.right - hitWidth,
-      drawableRect.top,
-      hitWidth,
-      drawableRect.height,
-    );
-    if (!context.gestureConfig.isManualSetZoomRect && _zoomSlideBarRect != slideBarRect) {
-      _zoomSlideBarRect = slideBarRect;
-      context.reportChartZoomSlideBarRect(Rect.fromLTWH(
-        drawableRect.right - hitWidth,
-        drawableRect.top,
-        hitWidth,
-        drawableRect.height,
-      ));
-    }
-  }
-
   /// 缓存latest文本相对于屏幕右侧的负偏移量
   @protected
   double latestPriceLabelOffsetX = 0.0;
@@ -541,7 +486,7 @@ class CandlePaintObject<T extends CandleIndicator> extends CandleBasePaintObject
     if (!indicator.inViewPriceMark.show && !indicator.offViewPriceMark.show) return;
     final model = klineData.latest;
     if (model == null) {
-      logd('paintLatestPriceMarkers > on data!');
+      logd('paintLatestPriceMarkers > no data!');
       return;
     }
 
@@ -714,7 +659,7 @@ class CandlePaintObject<T extends CandleIndicator> extends CandleBasePaintObject
         ),
         drawDirection: DrawDirection.rtl,
         drawableRect: drawableRect,
-        text: '$text ▸', // ➤➤▹►▸▶︎≻
+        text: '$text ▸',
         textConfig: offViewPriceMark.text,
         themeTextColor: theme.lastPriceColor,
         themeBackgroundColor: theme.lastPriceBg,
@@ -728,7 +673,7 @@ class CandlePaintObject<T extends CandleIndicator> extends CandleBasePaintObject
     if (indicator.latestPoint == null) return;
     final model = klineData.latest;
     if (model == null) {
-      logd('paintLatestPoint > on data!');
+      logd('paintLatestPoint > no data!');
       return;
     }
     if (paintDxOffset > latestPriceLabelOffsetX) {
@@ -746,7 +691,7 @@ class CandlePaintObject<T extends CandleIndicator> extends CandleBasePaintObject
       offset,
       point,
       themeColor: theme.lineChartColor,
-      themeBorderColor: theme.lineChartColor.withAlpha(0x7F),
+      themeBorderColor: theme.lineChartColor,
     );
   }
 

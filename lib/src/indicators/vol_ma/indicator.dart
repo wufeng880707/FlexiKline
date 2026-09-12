@@ -45,7 +45,7 @@ class _VolMaCalculator extends ComputedIndicatorCalculator<VolMaIndicator> with 
 }
 
 class VolMaPaintObject<T extends VolMaIndicator> extends ComputedPaintObject<T>
-    with VolmaDataMixin, PaintYAxisTicksMixin, PaintYAxisTicksOnCrossMixin {
+    with VolmaDataMixin, PaintGridTicksMixin, PaintYAxisTicksOnCrossMixin {
   VolMaPaintObject();
 
   @override
@@ -83,8 +83,7 @@ class VolMaPaintObject<T extends VolMaIndicator> extends ComputedPaintObject<T>
       /// 绘制Y轴刻度值
       paintYAxisTicks(
         canvas,
-        size,
-        tickCount: indicator.ticksCount,
+        dys: resolveHorizontalDys(GridTickMode.count(indicator.ticksCount)),
         precision: indicator.calcParam.display.precision,
       );
     }

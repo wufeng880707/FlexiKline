@@ -47,6 +47,7 @@ class _LandscapeKlinePageState extends ConsumerState<LandscapeKlinePage>
     with KlinePageDataUpdateMixin<LandscapeKlinePage> {
   late final Size prevSize;
   late final FlexiKlineController controller;
+  late final IIndicatorConfig indicatorConfig;
   @override
   FlexiKlineController get flexiKlineController => controller;
 
@@ -60,6 +61,7 @@ class _LandscapeKlinePageState extends ConsumerState<LandscapeKlinePage>
         DefaultFlexiKlineConfiguration(
           ref: ref,
         );
+    indicatorConfig = configuration as IIndicatorConfig;
     controller = FlexiKlineController(
       configuration: configuration,
       logger: LoggerImpl(
@@ -174,13 +176,19 @@ class _LandscapeKlinePageState extends ConsumerState<LandscapeKlinePage>
 
               return FlexiKlineWidget(
                 controller: controller,
-                mainBackgroundView: FlexiKlineMarkView(
+                candle: indicatorConfig.candle,
+                time: indicatorConfig.time,
+                mainIndicators: indicatorConfig.mainIndicators,
+                subIndicators: indicatorConfig.subIndicators,
+                mainBackgroundBuilder: (context, controller) =>
+                    FlexiKlineMarkView(
                   margin: EdgeInsetsDirectional.only(
                     bottom: 10.r,
                     start: 36.r,
                   ),
                 ),
-                mainForegroundViewBuilder: _buildKlineMainForgroundView,
+                mainForegroundBuilder: (context, controller) =>
+                    _buildKlineMainForgroundView(context),
               );
             },
           ),

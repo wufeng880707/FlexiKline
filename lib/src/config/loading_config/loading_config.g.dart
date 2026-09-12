@@ -39,12 +39,10 @@ class _$LoadingConfigCWProxyImpl implements _$LoadingConfigCWProxy {
   LoadingConfig size(double size) => this(size: size);
 
   @override
-  LoadingConfig strokeWidth(double strokeWidth) =>
-      this(strokeWidth: strokeWidth);
+  LoadingConfig strokeWidth(double strokeWidth) => this(strokeWidth: strokeWidth);
 
   @override
-  LoadingConfig backgroundColor(Color? backgroundColor) =>
-      this(backgroundColor: backgroundColor);
+  LoadingConfig backgroundColor(Color? backgroundColor) => this(backgroundColor: backgroundColor);
 
   @override
   LoadingConfig valueColor(Color? valueColor) => this(valueColor: valueColor);
@@ -94,27 +92,20 @@ extension $LoadingConfigCopyWith on LoadingConfig {
 // JsonSerializableGenerator
 // **************************************************************************
 
-LoadingConfig _$LoadingConfigFromJson(Map<String, dynamic> json) =>
-    LoadingConfig(
+LoadingConfig _$LoadingConfigFromJson(Map<String, dynamic> json) => LoadingConfig(
       size: (json['size'] as num?)?.toDouble() ?? 24,
       strokeWidth: (json['strokeWidth'] as num?)?.toDouble() ?? 4,
-      backgroundColor: _$JsonConverterFromJson<String, Color>(
-          json['backgroundColor'], const ColorConverter().fromJson),
-      valueColor: _$JsonConverterFromJson<String, Color>(
-          json['valueColor'], const ColorConverter().fromJson),
+      backgroundColor: _$JsonConverterFromJson<String, Color>(json['backgroundColor'], const ColorConverter().fromJson),
+      valueColor: _$JsonConverterFromJson<String, Color>(json['valueColor'], const ColorConverter().fromJson),
     );
 
-Map<String, dynamic> _$LoadingConfigToJson(LoadingConfig instance) =>
-    <String, dynamic>{
+Map<String, dynamic> _$LoadingConfigToJson(LoadingConfig instance) => <String, dynamic>{
       'size': instance.size,
       'strokeWidth': instance.strokeWidth,
-      if (_$JsonConverterToJson<String, Color>(
-              instance.backgroundColor, const ColorConverter().toJson)
+      if (_$JsonConverterToJson<String, Color>(instance.backgroundColor, const ColorConverter().toJson)
           case final value?)
         'backgroundColor': value,
-      if (_$JsonConverterToJson<String, Color>(
-              instance.valueColor, const ColorConverter().toJson)
-          case final value?)
+      if (_$JsonConverterToJson<String, Color>(instance.valueColor, const ColorConverter().toJson) case final value?)
         'valueColor': value,
     };
 

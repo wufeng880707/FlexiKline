@@ -119,43 +119,59 @@ mixin CrossBinding on KlineBindingBase, SettingBinding {
       val.dx + diff % candleActualWidth - candleWidthHalf,
       val.dy,
     );
-
-    // 当超出边界时, 校正到边界.
-    // if (canvasRect.contains(val)) {
-    //   final diff = (startCandleDx - val.dx) % candleActualWidth;
-    //   final dx = val.dx + diff - candleWidthHalf;
-    //   return Offset(dx, val.dy);
-    // } else {
-    //   return val.clamp(canvasRect);
-    // }
   }
 
-  /// 启动Cross事件
-  bool onCrossStart(GestureData data, {bool force = false}) {
-    if (crossConfig.enable && klineData.canPaintChart) {
-      /// 如果其他手势与Cross手势事件允许共存 或者当前不在Crossing中时, 开启Cross.
-      if (force || !isCrossing) {
-        logd('handleTap cross > $force > ${data.offset}');
-        onPaintObjectDragCancel();
-        // 更新并校正起始焦点.
-        _updateOffset(data.offset);
-        _markRepaintCross();
-        // 当Cross事件启动后, 调用markRepaintChart清理Chart图层的tips信息.
-        markRepaintChart();
-        return true;
-      }
-
+  /// 点击语义: 未开则开、已开则关。返回开启后是否处于 crossing。
+  ///
+  /// 服务「点一下进入十字线、再点一下退出」这一族输入(手指 tap、鼠标左键)。跟随类输入
+  /// (hover)绝不能走这里 —— 指针每移动一步都会把十字线关掉, 那是 [onCrossFollow]。
+  /// 两者在已开状态下做相反的事, 所以是两个方法而不是一个布尔参数。
+  bool onCrossToggle(Offset position) {
+    // 输入入口的前提是有数据可指, 而非绘制区间已算好, 故不用 canPaintChart。
+    if (!crossConfig.enable || klineData.isEmpty) return false;
+    if (isCrossing) {
       requestCancelCross();
       onCrossCustomTooltip?.call(null);
       return false;
     }
-    return false;
+    logd('onCrossToggle > $position');
+    _openCross(position);
+    return true;
   }
 
-  /// 更新Cross事件数据.
-  void onCrossUpdate(GestureData data) {
+  /// 跟随语义: 未开则开, 已开则只移动十字线。
+  ///
+  /// 服务持续跟随的输入(鼠标 hover、手写笔悬停)。已开时刻意走轻量路径:
+  /// [onPaintObjectDragCancel] 与 [markRepaintChart](全图重绘)只在「从无到有地开启」时
+  /// 才有意义, 指针每移动一步都做一遍太贵。
+  void onCrossFollow(Offset position) {
+    if (!crossConfig.enable || klineData.isEmpty) return;
+    if (isCrossing) {
+      _updateOffset(position);
+      _markRepaintCross();
+      return;
+    }
+    logd('onCrossFollow open > $position');
+    _openCross(position);
+  }
+
+  /// 从无到有地开启 cross: 取消可能正在进行的对象拖动, 并清理 Chart 图层的 tips。
+  void _openCross(Offset position) {
+    onPaintObjectDragCancel();
+    // 更新并校正起始焦点.
+    _updateOffset(position);
+    _markRepaintCross();
+    // 当Cross事件启动后, 调用markRepaintChart清理Chart图层的tips信息.
+    markRepaintChart();
+  }
+
+  /// 已开则移动十字线, 未开不做事。
+  ///
+  /// 服务「十字线跟着别的手势走」的场景: 图表平移中的跟随、signal 平移后的重吸附、
+  /// 落点归属为 cross 的拖动。它不负责开启, 所以未开时是空操作。
+  void onCrossUpdate(Offset position) {
     if (crossConfig.enable && isCrossing) {
-      _updateOffset(data.offset);
+      _updateOffset(position);
       _markRepaintCross();
     }
   }
@@ -175,41 +191,33 @@ mixin CrossBinding on KlineBindingBase, SettingBinding {
   void paintCross(Canvas canvas, Size size) {
     if (!crossConfig.enable) return;
 
-    if (isCrossing) {
-      final offset = crossOffset;
-      if (offset == null || offset.isInfinite) {
-        return;
-      }
+    // 与 [isCrossing] 同一判据: 它就是 `crossOffset?.isFinite == true`。
+    final offset = crossOffset;
+    if (offset == null || !offset.isFinite) return;
 
-      FlexiCandleModel? model;
-      if (crossConfig.showLatestTipsInBlank) {
-        model = dxToCandle(offset.dx);
-        // 如果当前model为空, 则根据offset.dx计算当前model是最新的, 还是最后的.
-        if (model == null && klineData.isNotEmpty) {
-          if (offset.dx > startCandleDx) {
-            model = klineData.latest;
-          } else {
-            model = klineData.list.last;
-          }
+    FlexiCandleModel? model;
+    if (crossConfig.showLatestTipsInBlank) {
+      model = dxToCandle(offset.dx);
+      // 如果当前model为空, 则根据offset.dx计算当前model是最新的, 还是最后的.
+      if (model == null && klineData.isNotEmpty) {
+        if (offset.dx > startCandleDx) {
+          model = klineData.latest;
+        } else {
+          model = klineData.list.last;
         }
       }
-
-      /// 绘制Cross Line
-      paintCrossLine(canvas, offset);
-
-      /// 绘制 Tooltip
-      paintTooltip(canvas, offset, model: model);
-
-      for (final paintObject in subPaintObjects) {
-        paintObject.doPaintCross(canvas, offset, model: model);
-      }
-      mainPaintObject.doPaintCross(canvas, offset, model: model);
     }
+
+    _paintCrossLine(canvas, offset);
+    _paintTooltip(canvas, offset, model: model);
+
+    for (final paintObject in subPaintObjects) {
+      paintObject.doPaintCross(canvas, offset, model: model);
+    }
+    mainPaintObject.doPaintCross(canvas, offset, model: model);
   }
 
-  /// 绘制Cross Line
-  @protected
-  void paintCrossLine(Canvas canvas, Offset offset) {
+  void _paintCrossLine(Canvas canvas, Offset offset) {
     final path = Path()
       ..moveTo(mainChartLeft, offset.dy)
       ..lineTo(mainChartRight, offset.dy)
@@ -226,12 +234,11 @@ mixin CrossBinding on KlineBindingBase, SettingBinding {
       offset,
       crossConfig.crosspoint,
       themeColor: theme.crosshairColor,
-      themeBorderColor: theme.crosshairColor.withAlpha(0.2.alpha),
+      themeBorderColor: theme.crosshairColor,
     );
   }
 
-  /// 绘制 Tooltip
-  void paintTooltip(Canvas canvas, Offset offset, {FlexiCandleModel? model}) {
+  void _paintTooltip(Canvas canvas, Offset offset, {FlexiCandleModel? model}) {
     _clearTooltipHitTestData();
 
     final tooltipConfig = crossConfig.tooltipConfig;
@@ -250,12 +257,7 @@ mixin CrossBinding on KlineBindingBase, SettingBinding {
     final list = tooltipInfoList;
 
     /// 开始绘制
-    double top = tooltipConfig.margin.top;
-    if (isChartZooming) {
-      top += mainOriginPadding.top;
-    } else {
-      top += mainPadding.top;
-    }
+    final double top = tooltipConfig.margin.top + mainPadding.top;
 
     final drawOnLeft = offset.dx > mainChartWidthHalf;
     final drawDirection = drawOnLeft ? DrawDirection.ltr : DrawDirection.rtl;

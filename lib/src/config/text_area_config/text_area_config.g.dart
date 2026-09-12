@@ -63,8 +63,7 @@ class _$TextAreaConfigCWProxyImpl implements _$TextAreaConfigCWProxy {
   TextAreaConfig textAlign(TextAlign textAlign) => this(textAlign: textAlign);
 
   @override
-  TextAreaConfig strutStyle(StrutStyle? strutStyle) =>
-      this(strutStyle: strutStyle);
+  TextAreaConfig strutStyle(StrutStyle? strutStyle) => this(strutStyle: strutStyle);
 
   @override
   TextAreaConfig textWidth(double? textWidth) => this(textWidth: textWidth);
@@ -79,8 +78,7 @@ class _$TextAreaConfigCWProxyImpl implements _$TextAreaConfigCWProxy {
   TextAreaConfig maxLines(int? maxLines) => this(maxLines: maxLines);
 
   @override
-  TextAreaConfig backgroundColor(Color? backgroundColor) =>
-      this(backgroundColor: backgroundColor);
+  TextAreaConfig backgroundColor(Color? backgroundColor) => this(backgroundColor: backgroundColor);
 
   @override
   TextAreaConfig padding(EdgeInsets? padding) => this(padding: padding);
@@ -89,8 +87,7 @@ class _$TextAreaConfigCWProxyImpl implements _$TextAreaConfigCWProxy {
   TextAreaConfig border(BorderSide? border) => this(border: border);
 
   @override
-  TextAreaConfig borderRadius(BorderRadius? borderRadius) =>
-      this(borderRadius: borderRadius);
+  TextAreaConfig borderRadius(BorderRadius? borderRadius) => this(borderRadius: borderRadius);
 
   @override
 
@@ -172,36 +169,28 @@ extension $TextAreaConfigCopyWith on TextAreaConfig {
 // JsonSerializableGenerator
 // **************************************************************************
 
-TextAreaConfig _$TextAreaConfigFromJson(Map<String, dynamic> json) =>
-    TextAreaConfig(
+TextAreaConfig _$TextAreaConfigFromJson(Map<String, dynamic> json) => TextAreaConfig(
       style: json['style'] == null
-          ? const TextStyle(
-              fontSize: defaultTextSize,
-              overflow: TextOverflow.ellipsis,
-              height: defaultTextHeight)
-          : const TextStyleConverter()
-              .fromJson(json['style'] as Map<String, dynamic>),
-      textAlign: json['textAlign'] == null
-          ? TextAlign.start
-          : const TextAlignConvert().fromJson(json['textAlign'] as String),
+          ? const TextStyle(fontSize: defaultTextSize, overflow: TextOverflow.ellipsis, height: defaultTextHeight)
+          : const TextStyleConverter().fromJson(json['style'] as Map<String, dynamic>),
+      textAlign:
+          json['textAlign'] == null ? TextAlign.start : const TextAlignConvert().fromJson(json['textAlign'] as String),
       strutStyle: _$JsonConverterFromJson<Map<String, dynamic>, StrutStyle>(
           json['strutStyle'], const StrutStyleConverter().fromJson),
       textWidth: (json['textWidth'] as num?)?.toDouble(),
       minWidth: (json['minWidth'] as num?)?.toDouble(),
       maxWidth: (json['maxWidth'] as num?)?.toDouble(),
       maxLines: (json['maxLines'] as num?)?.toInt(),
-      backgroundColor: _$JsonConverterFromJson<String, Color>(
-          json['backgroundColor'], const ColorConverter().fromJson),
+      backgroundColor: _$JsonConverterFromJson<String, Color>(json['backgroundColor'], const ColorConverter().fromJson),
       padding: _$JsonConverterFromJson<Map<String, dynamic>, EdgeInsets>(
           json['padding'], const EdgeInsetsConverter().fromJson),
-      border: _$JsonConverterFromJson<Map<String, dynamic>, BorderSide>(
-          json['border'], const BorderSideConvert().fromJson),
+      border:
+          _$JsonConverterFromJson<Map<String, dynamic>, BorderSide>(json['border'], const BorderSideConvert().fromJson),
       borderRadius: _$JsonConverterFromJson<Map<String, dynamic>, BorderRadius>(
           json['borderRadius'], const BorderRadiusConverter().fromJson),
     );
 
-Map<String, dynamic> _$TextAreaConfigToJson(TextAreaConfig instance) =>
-    <String, dynamic>{
+Map<String, dynamic> _$TextAreaConfigToJson(TextAreaConfig instance) => <String, dynamic>{
       'style': const TextStyleConverter().toJson(instance.style),
       'textAlign': const TextAlignConvert().toJson(instance.textAlign),
       if (_$JsonConverterToJson<Map<String, dynamic>, StrutStyle>(
@@ -212,16 +201,13 @@ Map<String, dynamic> _$TextAreaConfigToJson(TextAreaConfig instance) =>
       if (instance.minWidth case final value?) 'minWidth': value,
       if (instance.maxWidth case final value?) 'maxWidth': value,
       if (instance.maxLines case final value?) 'maxLines': value,
-      if (_$JsonConverterToJson<String, Color>(
-              instance.backgroundColor, const ColorConverter().toJson)
+      if (_$JsonConverterToJson<String, Color>(instance.backgroundColor, const ColorConverter().toJson)
           case final value?)
         'backgroundColor': value,
-      if (_$JsonConverterToJson<Map<String, dynamic>, EdgeInsets>(
-              instance.padding, const EdgeInsetsConverter().toJson)
+      if (_$JsonConverterToJson<Map<String, dynamic>, EdgeInsets>(instance.padding, const EdgeInsetsConverter().toJson)
           case final value?)
         'padding': value,
-      if (_$JsonConverterToJson<Map<String, dynamic>, BorderSide>(
-              instance.border, const BorderSideConvert().toJson)
+      if (_$JsonConverterToJson<Map<String, dynamic>, BorderSide>(instance.border, const BorderSideConvert().toJson)
           case final value?)
         'border': value,
       if (_$JsonConverterToJson<Map<String, dynamic>, BorderRadius>(

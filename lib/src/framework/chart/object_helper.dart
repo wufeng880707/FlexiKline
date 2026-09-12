@@ -36,145 +36,86 @@ mixin PaintStyleMixin<T extends Indicator<IIndicatorKey>> on IndicatorObject<T> 
   /// 下跌浅色。
   Color get shortTintColor => shortColor.withAlpha(settingConfig.opacity.alpha);
 
-  // 蜡烛画笔缓存：颜色/线宽任一变化时重建。
-  // 蜡烛每帧重绘会大量读取这些画笔，缓存可消除每秒上万次 Paint 分配。
-  Paint? _longBarPaint;
-  Paint? _shortBarPaint;
-  Paint? _longTintBarPaint;
-  Paint? _shortTintBarPaint;
-  Paint? _longHollowBarPaint;
-  Paint? _shortHollowBarPaint;
-  Paint? _longLinePaint;
-  Paint? _shortLinePaint;
+  // ---- 缓存画笔 ----
+  // Paint 对象只在首次访问时创建，主题变化时由 [didChangeTheme] 清除。
+  // 依赖 [candleWidth] 的 bar 类画笔每次访问更新 strokeWidth（一个 double 赋值），
+  // 避免缩放手势期间每帧重建整个 Paint。
 
-  int? _longBarPaintStamp;
-  int? _shortBarPaintStamp;
-  int? _longTintBarPaintStamp;
-  int? _shortTintBarPaintStamp;
-  int? _longHollowBarPaintStamp;
-  int? _shortHollowBarPaintStamp;
-  int? _longLinePaintStamp;
-  int? _shortLinePaintStamp;
-
-  /// 画笔依赖的参数指纹（涨跌色、透明度、蜡烛宽、空心边宽、线宽）。
-  int get _paintStamp => Object.hash(
-        longColor,
-        shortColor,
-        settingConfig.opacity,
-        candleWidth,
-        settingConfig.candleHollowBarBorderWidth,
-        candleLineWidth,
-      );
+  Paint? _defLongBarPaint;
+  Paint? _defShortBarPaint;
+  Paint? _defLongTintBarPaint;
+  Paint? _defShortTintBarPaint;
+  Paint? _defLongHollowBarPaint;
+  Paint? _defShortHollowBarPaint;
+  Paint? _defLongLinePaint;
+  Paint? _defShortLinePaint;
 
   /// 上涨实心柱画笔。
-  Paint get defLongBarPaint {
-    final stamp = _paintStamp;
-    if (_longBarPaint == null || _longBarPaintStamp != stamp) {
-      _longBarPaintStamp = stamp;
-      _longBarPaint = Paint()
-        ..color = longColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = candleWidth;
-    }
-    return _longBarPaint!;
-  }
+  Paint get defLongBarPaint => (_defLongBarPaint ??= Paint()
+    ..color = longColor
+    ..style = PaintingStyle.stroke)
+    ..strokeWidth = candleWidth;
 
   /// 下跌实心柱画笔。
-  Paint get defShortBarPaint {
-    final stamp = _paintStamp;
-    if (_shortBarPaint == null || _shortBarPaintStamp != stamp) {
-      _shortBarPaintStamp = stamp;
-      _shortBarPaint = Paint()
-        ..color = shortColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = candleWidth;
-    }
-    return _shortBarPaint!;
-  }
+  Paint get defShortBarPaint => (_defShortBarPaint ??= Paint()
+    ..color = shortColor
+    ..style = PaintingStyle.stroke)
+    ..strokeWidth = candleWidth;
 
   /// 上涨浅色实心柱画笔。
-  Paint get defLongTintBarPaint {
-    final stamp = _paintStamp;
-    if (_longTintBarPaint == null || _longTintBarPaintStamp != stamp) {
-      _longTintBarPaintStamp = stamp;
-      _longTintBarPaint = Paint()
-        ..color = longTintColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = candleWidth;
-    }
-    return _longTintBarPaint!;
-  }
+  Paint get defLongTintBarPaint => (_defLongTintBarPaint ??= Paint()
+    ..color = longTintColor
+    ..style = PaintingStyle.stroke)
+    ..strokeWidth = candleWidth;
 
   /// 下跌浅色实心柱画笔。
-  Paint get defShortTintBarPaint {
-    final stamp = _paintStamp;
-    if (_shortTintBarPaint == null || _shortTintBarPaintStamp != stamp) {
-      _shortTintBarPaintStamp = stamp;
-      _shortTintBarPaint = Paint()
-        ..color = shortTintColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = candleWidth;
-    }
-    return _shortTintBarPaint!;
-  }
+  Paint get defShortTintBarPaint => (_defShortTintBarPaint ??= Paint()
+    ..color = shortTintColor
+    ..style = PaintingStyle.stroke)
+    ..strokeWidth = candleWidth;
 
   /// 上涨空心柱画笔。
-  Paint get defLongHollowBarPaint {
-    final stamp = _paintStamp;
-    if (_longHollowBarPaint == null || _longHollowBarPaintStamp != stamp) {
-      _longHollowBarPaintStamp = stamp;
-      _longHollowBarPaint = Paint()
-        ..color = longColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = settingConfig.candleHollowBarBorderWidth;
-    }
-    return _longHollowBarPaint!;
-  }
+  Paint get defLongHollowBarPaint => _defLongHollowBarPaint ??= Paint()
+    ..color = longColor
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = settingConfig.candleHollowBarBorderWidth;
 
   /// 下跌空心柱画笔。
-  Paint get defShortHollowBarPaint {
-    final stamp = _paintStamp;
-    if (_shortHollowBarPaint == null || _shortHollowBarPaintStamp != stamp) {
-      _shortHollowBarPaintStamp = stamp;
-      _shortHollowBarPaint = Paint()
-        ..color = shortColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = settingConfig.candleHollowBarBorderWidth;
-    }
-    return _shortHollowBarPaint!;
-  }
+  Paint get defShortHollowBarPaint => _defShortHollowBarPaint ??= Paint()
+    ..color = shortColor
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = settingConfig.candleHollowBarBorderWidth;
 
   /// 上涨线条画笔。
-  Paint get defLongLinePaint {
-    final stamp = _paintStamp;
-    if (_longLinePaint == null || _longLinePaintStamp != stamp) {
-      _longLinePaintStamp = stamp;
-      _longLinePaint = Paint()
-        ..color = longColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = candleLineWidth;
-    }
-    return _longLinePaint!;
-  }
+  Paint get defLongLinePaint => _defLongLinePaint ??= Paint()
+    ..color = longColor
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = candleLineWidth;
 
   /// 下跌线条画笔。
-  Paint get defShortLinePaint {
-    final stamp = _paintStamp;
-    if (_shortLinePaint == null || _shortLinePaintStamp != stamp) {
-      _shortLinePaintStamp = stamp;
-      _shortLinePaint = Paint()
-        ..color = shortColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = candleLineWidth;
-    }
-    return _shortLinePaint!;
-  }
+  Paint get defShortLinePaint => _defShortLinePaint ??= Paint()
+    ..color = shortColor
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = candleLineWidth;
 
-  /// 创建自定义线条画笔。
+  /// 创建自定义线条画笔（不缓存：参数由调用方传入）。
   Paint getLinePaint({Color? color, double? strokeWidth}) => Paint()
     ..color = color ?? theme.lineChartColor
     ..style = PaintingStyle.stroke
     ..strokeWidth = strokeWidth ?? candleLineWidth;
+
+  @override
+  void didChangeTheme() {
+    super.didChangeTheme();
+    _defLongBarPaint = null;
+    _defShortBarPaint = null;
+    _defLongTintBarPaint = null;
+    _defShortTintBarPaint = null;
+    _defLongHollowBarPaint = null;
+    _defShortHollowBarPaint = null;
+    _defLongLinePaint = null;
+    _defShortLinePaint = null;
+  }
 }
 
 /// 绘制对象边界计算能力。
@@ -288,7 +229,11 @@ mixin PaintObjectGeometryStateMixin<T extends Indicator<IIndicatorKey>> on Indic
   MinMax? _smoothMinMax;
 
   @override
-  MinMax get minMax => _minMax ?? MinMax.zero;
+  MinMax get minMax {
+    // alone / 副区：用自己的区间
+    // combine 子对象和主区分别在 PaintObject / MainPaintObject 中 override
+    return _smoothMinMax ?? _minMax ?? MinMax.zero;
+  }
 
   @override
   void setMinMax(MinMax val) {
@@ -297,16 +242,17 @@ mixin PaintObjectGeometryStateMixin<T extends Indicator<IIndicatorKey>> on Indic
     _dyFactor = null;
   }
 
-  /// 对 minMax 做平滑插值, 减少平移过程中 Y 轴坐标系的跳变
-  /// [smoothFactor] 控制平滑程度: 值越小越平滑(但响应越慢), 建议 0.1~0.25
-  /// 当 factor=1.0 时, lerp 直接返回精确值, 无需特殊处理
+  /// 对 minMax 做平滑插值, 减少平移中 Y 轴坐标跳变。
+  ///
+  /// 只写 [_smoothMinMax], 不碰 [_minMax](保持纯净收敛目标)。factor=1.0 时清除平滑。
+  /// 只服务自动路径: 缩放态由用户精确控制, 不走此方法。
   void smoothMinMax({double smoothFactor = 1.0}) {
     if (_minMax == null) return;
     if (smoothFactor >= 1.0) {
       _smoothMinMax = null;
     } else {
       _smoothMinMax = MinMax.lerp(_smoothMinMax ?? _minMax!, _minMax!, smoothFactor);
-      setMinMax(_smoothMinMax!);
+      _dyFactor = null;
     }
   }
 
@@ -314,7 +260,7 @@ mixin PaintObjectGeometryStateMixin<T extends Indicator<IIndicatorKey>> on Indic
   @override
   double get dyFactor {
     if (_dyFactor != null) return _dyFactor!;
-    if (chartRect.height == 0) return _dyFactor = 1;
+    if (chartRect.height <= 0) return _dyFactor = 0;
     return _dyFactor = chartRect.height / minMax.diffDivisor.toDouble();
   }
 
@@ -325,6 +271,7 @@ mixin PaintObjectGeometryStateMixin<T extends Indicator<IIndicatorKey>> on Indic
 
   FlexiNum? dyToValue(double dy, {bool check = true}) {
     if (check && !drawableRect.includeDy(dy)) return null;
+    if (dyFactor <= 0) return null;
     return minMax.max - ((dy - chartRect.top) / dyFactor).toFlexiNum();
   }
 
@@ -372,51 +319,147 @@ mixin PaintObjectGeometryStateMixin<T extends Indicator<IIndicatorKey>> on Indic
   }
 }
 
-/// 绘制当前图表在Y轴上的刻度值
-mixin PaintYAxisTicksMixin<T extends Indicator> on PaintObject<T> {
-  /// 为副区的指标图绘制Y轴上的刻度信息
-  @protected
-  void paintYAxisTicks(
-    Canvas canvas,
-    Size size, {
-    required int tickCount, // 刻度数量.
-    required int precision,
-  }) {
-    if (minMax.isZero) return;
-    if (tickCount <= 0) return;
+/// 网格线与 Y 轴刻度的绘制能力。
+///
+/// `resolveXxx` 只产出位置; `paintXxx` 只消费已算好的位置。分开是因为「算了但不画」
+/// 是常态——线关掉了仍要产出位置供刻度文本使用, 竖线位置还要跨 pane 供副区对齐。
+mixin PaintGridTicksMixin<T extends Indicator> on PaintObject<T> {
+  // ---- 算: 只产出位置 ----
 
-    double dyStep = 0;
-    double drawTop;
-    if (tickCount == 1) {
-      drawTop = chartRect.top + chartRect.height / 2;
-    } else {
-      drawTop = chartRect.top;
-      dyStep = chartRect.height / (tickCount - 1);
+  /// 按 [mode] 产出横向网格线的 dy 序列, **含两端**。
+  ///
+  /// [bounds] 默认 [drawableRect]。落在两端的位置由 [paintHorizontalGridLines] 自行跳过,
+  /// 刻度文本按 [paintYAxisTicks] 的 includeTop/includeBottom 决定。
+  @protected
+  List<double> resolveHorizontalDys(GridTickMode mode, {Rect? bounds}) {
+    final rect = bounds ?? drawableRect;
+    switch (mode) {
+      case GridCountTickMode(:final divisions):
+        return dividedPositions(divisions, start: rect.top, length: rect.height);
+      case GridSizeTickMode(:final spacing):
+        return spacedPositions(spacing, start: rect.top, length: rect.height);
+      case GridNiceTickMode(:final targetDivisions):
+        if (!klineData.canPaintChart || minMax.isZero) {
+          return dividedPositions(targetDivisions, start: rect.top, length: rect.height);
+        }
+        final top = dyToValue(rect.top, check: false);
+        final bottom = dyToValue(rect.bottom, check: false);
+        if (top == null || bottom == null) return const [];
+
+        final ticks = computeNiceTicks(
+          bottom: bottom.toDouble(),
+          top: top.toDouble(),
+          targetCount: targetDivisions,
+          precision: klineData.precision,
+        );
+        return [for (final value in ticks.values) valueToDy(value.toFlexiNum(), correct: false)];
     }
+  }
+
+  /// 按 [mode] 产出纵向网格线的 dx 序列, **含两端**。
+  ///
+  /// `nice` 退化为 `count`: 竖线是几何参考线, 按值取整会让网格随数据漂移。
+  @protected
+  List<double> resolveVerticalDxs(GridTickMode mode, {Rect? bounds}) {
+    final rect = bounds ?? drawableRect;
+    switch (mode) {
+      case GridCountTickMode(:final divisions):
+        return dividedPositions(divisions, start: rect.left, length: rect.width);
+      case GridSizeTickMode(:final spacing):
+        return spacedPositions(spacing, start: rect.left, length: rect.width);
+      case GridNiceTickMode(:final targetDivisions):
+        assert(false, '竖线不支持 nice: 已退化为 count($targetDivisions)。');
+        return dividedPositions(targetDivisions, start: rect.left, length: rect.width);
+    }
+  }
+
+  // ---- 画: 只消费已算好的位置 ----
+
+  /// 画横向网格线。[line] 为 null 则不画; 自动跳过与 [bounds] 顶/底重合的位置。
+  @protected
+  void paintHorizontalGridLines(
+    Canvas canvas, {
+    required Iterable<double> dys,
+    LineConfig? line,
+    Rect? bounds,
+  }) {
+    if (line == null) return;
+    final rect = bounds ?? drawableRect;
+    for (final dy in dys) {
+      if (dy == rect.top || dy == rect.bottom) continue;
+      canvas.drawLineByConfig(
+        Path()
+          ..moveTo(rect.left, dy)
+          ..lineTo(rect.right, dy),
+        line,
+        themeColor: theme.gridLineColor,
+      );
+    }
+  }
+
+  /// 画纵向网格线。[line] 为 null 则不画; 自动跳过与 [bounds] 左/右重合的位置。
+  @protected
+  void paintVerticalGridLines(
+    Canvas canvas, {
+    required Iterable<double> dxs,
+    LineConfig? line,
+    Rect? bounds,
+  }) {
+    if (line == null) return;
+    final rect = bounds ?? drawableRect;
+    for (final dx in dxs) {
+      if (dx == rect.left || dx == rect.right) continue;
+      canvas.drawLineByConfig(
+        Path()
+          ..moveTo(dx, rect.top)
+          ..lineTo(dx, rect.bottom),
+        line,
+        themeColor: theme.gridLineColor,
+      );
+    }
+  }
+
+  /// 画 Y 轴刻度文本, 返回本次文本的最大宽度(未画任何文本时为 0)。
+  ///
+  /// [showTopTick] / [showBottomTick] 控制是否绘制落在 [drawableRect] 顶/底边的刻度文本。
+  /// 边框上的文本由 `drawTextArea` 校准逻辑自动推入可见区。
+  ///
+  /// 返回宽度供编排层设定 zoom 滑竿热区。
+  @protected
+  double paintYAxisTicks(
+    Canvas canvas, {
+    required Iterable<double> dys,
+    required int precision,
+    bool showTopTick = false,
+    bool showBottomTick = true,
+  }) {
+    if (minMax.isZero) return 0;
 
     final dx = chartRect.right;
-    double dy = 0.0;
-    for (int i = 0; i < tickCount; i++) {
-      dy = drawTop + i * dyStep;
-      final value = dyToValue(dy);
+    final ticksText = defTicksTextConfig;
+    final rect = drawableRect;
+    double maxWidth = 0;
+    for (final dy in dys) {
+      if (!showTopTick && dy == rect.top) continue;
+      if (!showBottomTick && dy == rect.bottom) continue;
+
+      final value = dyToValue(dy, check: false);
       if (value == null) continue;
 
-      final text = formatTicksValue(value, precision: precision);
-
-      final ticksText = defTicksTextConfig;
-
-      canvas.drawTextArea(
+      final size = canvas.drawTextArea(
         offset: Offset(
           dx,
           dy - ticksText.areaHeight, // 绘制在刻度线之上
         ),
         drawDirection: DrawDirection.rtl,
-        drawableRect: drawableRect,
-        text: text,
+        drawableRect: rect,
+        text: formatTicksValue(value, precision: precision),
         textConfig: ticksText,
         themeTextColor: theme.ticksTextColor,
       );
+      if (size.width > maxWidth) maxWidth = size.width;
     }
+    return maxWidth;
   }
 
   /// 如果要定制格式化刻度值. 在PaintObject中覆写此方法.
@@ -487,9 +530,10 @@ mixin PaintCandleChartMixin<T extends Indicator> on PaintObject<T> {
     int? end,
     double? startOffset, // 起始偏移量.
   }) {
-    if (!klineData.canPaintChart) return;
     start ??= klineData.start;
-    end ??= (klineData.end + 1).clamp(start, klineData.length); // 多绘制一根蜡烛;
+    end ??= math.min(klineData.end + 1, klineData.length); // 多绘制一根蜡烛;
+    // start/end 可由调用方传入, 不受绘制入口担保, 故校验实际生效的区间。
+    if (!klineData.checkStartAndEnd(start, end)) return;
     startOffset ??= startCandleDx - candleWidthHalf;
     final barWidthHalf = candleWidthHalf;
     for (var i = start; i < end; i++) {
@@ -520,11 +564,11 @@ mixin PaintCandleChartMixin<T extends Indicator> on PaintObject<T> {
   }) {
     barWidthHalf ??= candleWidthHalf - candleSpacing;
     final isLong = m.close >= m.open;
-    high ??= valueToDy(m.high);
-    low ??= valueToDy(m.low);
+    high ??= valueToDy(m.high, correct: false);
+    low ??= valueToDy(m.low, correct: false);
     (open, close) = ensureMinDistance(
-      open ?? valueToDy(m.open),
-      close ?? valueToDy(m.close),
+      open ?? valueToDy(m.open, correct: false),
+      close ?? valueToDy(m.close, correct: false),
     );
 
     final path = Path()..moveTo(dx, high);
@@ -590,9 +634,10 @@ mixin PaintCandleChartMixin<T extends Indicator> on PaintObject<T> {
     required Paint linePaint, // 蜡烛线图画笔.
     LinearGradient? gradient, // 线图渐变.
   }) {
-    if (!klineData.canPaintChart) return;
     start ??= klineData.start;
-    end ??= (klineData.end + 1).clamp(start, klineData.length); // 多绘制一根蜡烛;
+    end ??= math.min(klineData.end + 1, klineData.length); // 多绘制一根蜡烛;
+    // start/end 可由调用方传入, 不受绘制入口担保, 故校验实际生效的区间。
+    if (!klineData.checkStartAndEnd(start, end)) return;
     startOffset ??= startCandleDx - candleWidthHalf;
 
     final points = <Offset>[];
@@ -651,9 +696,10 @@ mixin PaintCandleChartMixin<T extends Indicator> on PaintObject<T> {
     LinearGradient? longGradient, // 上涨渐变.
     LinearGradient? shortGradient, // 下跌渐变.
   }) {
-    if (!klineData.canPaintChart) return;
     start ??= klineData.start;
-    end ??= (klineData.end + 1).clamp(start, klineData.length); // 多绘制一根蜡烛;
+    end ??= math.min(klineData.end + 1, klineData.length); // 多绘制一根蜡烛;
+    // start/end 可由调用方传入, 不受绘制入口担保, 故校验实际生效的区间。
+    if (!klineData.checkStartAndEnd(start, end)) return;
     startOffset ??= startCandleDx - candleWidthHalf;
 
     final latestDy = valueToDy(klineData.latest!.close, correct: false);

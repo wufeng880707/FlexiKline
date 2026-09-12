@@ -1,3 +1,114 @@
+## 2.5.3
+* Fix draw toolbar re-clamping during canvas resize by using the last known toolbar size instead of reading a widget size during build.
+* Add `useThemeColor` and `borderOpacity` to `PointConfig` to support multiple circle point styles (plain dot, filled + translucent ring, filled + solid border); move hardcoded opacity from call sites into config defaults (Breaking Changes).
+* Bake `white` into `DrawConfig.drawPoint.color` and `DrawConfig.ticksText` style color; `DrawConfig.crosspoint` no longer carries a `borderWidth` by default.
+* Replace `DrawObjectMixin.valueTicksSize` (`Size?`) with `valueTicksRect` (`Rect?`); draw value tick texts before their gap background so the background width matches the current frame (Breaking Changes).
+
+## 2.5.2
+
+* Redesign `FlexiKlineWidget` customization: replace ad-hoc view parameters with a unified `FlexiKlineWidgetBuilder` typedef `(BuildContext, FlexiKlineController) → Widget?`; add `mainBackgroundBuilder`, `mainForegroundBuilder`, `loadingBuilder`, `exitZoomButtonBuilder`, `drawToolbarBuilder` and `magnifierBuilder`; extract `FlexiDraggableDrawToolbar`, `FlexiPannableDrawToolbar`, `FlexiLoading`, `FlexiExitZoomButton` and `FlexiMagnifier` into `flexi_kline_prefabs.dart` as standalone prefab widgets (Breaking Changes).
+* Remove `FlexiKlineWidget.indicator` named constructor; pass `candle` / `time` / `mainIndicators` / `subIndicators` to the default constructor directly (Breaking Changes).
+* Remove `mainForegroundViewBuilder`, `mainBackgroundView`, `drawToolbarInitHeight`, `keepDrawToolbarFullyVisible`, `exitZoomButtonAlignment` and `exitZoomButtonPadding`; replace `defaultBottomOffset` with `toolbarSize` in draw toolbar prefabs; add `klineContext` to `FlexiDraggableDrawToolbar`; both toolbars listen to `canvasRectListenable` and re-clamp position on canvas resize (Breaking Changes).
+* Add `hasDrawOverlay`; `DrawPainter` skips the whole layer when no overlay exists, so Cross movement no longer re-runs draw overlays.
+* Make internal painting helpers private: `paintCrossLine`, `paintTooltip` on `CrossBinding`; `drawOverlayObjectList`, `drawStateOverlayObject` on `DrawBinding`.
+* Remove `@protected` from `dispose`, `onThemeChanged`, `onLanguageChanged` and `startLastPriceCountDownTimer` to clarify they are part of the user-facing API.
+
+## 2.5.1
+
+* Add bottom tick label for count-mode horizontal grid: `dividedPositions` now includes endpoints; `paintHorizontalGridLines` and `paintVerticalGridLines` skip lines on frame boundaries automatically.
+* Add `showTopTick` / `showBottomTick` parameters to `paintYAxisTicks` for controlling edge tick label visibility.
+* Rename `evenPositions` to `dividedPositions`, `positionsByCount` to `tickPositions`, `computePriceTicks` to `computeNiceTicks` (Breaking Changes).
+* Remove `resolveDysByCount`; sub-pane indicators now use `tickPositions` directly (Breaking Changes).
+* Hide `niceStep` and `NiceStep` from the public export surface (Breaking Changes).
+
+## 2.5.0
+
+### Gesture system rewrite (Breaking Changes)
+
+* Remove `GestureData`, `GestureType` and `GestureState`; controller gesture APIs now take plain values (`Offset`, delta, ratio) instead of a gesture envelope.
+* Split `onChartScale` into `onChartScaleBy` (cumulative-ratio, touch pinch) and `onChartScaleTo` (one-shot ratio, wheel/Web trackpad). Add `onChartPanStep` for discrete horizontal panning and `onChartZoomStep` for incremental Y-axis zoom.
+* Change `onChartMove` signature to `onChartMove(Offset delta, {double smoothFactor})`.
+* Split `onCrossStart` into `onCrossToggle` (tap: open/close) and `onCrossFollow` (hover: open/move). Change `onCrossUpdate`, `onDrawUpdate`, `onDrawConfirm`, `onDrawMoveStart`, `onGridResizeUpdate`, `onChartZoomUpdate` to take plain `Offset`/`double` values.
+* Replace `GestureConfig.zoomSpeed` with `maxZoomPerGesture`; rename `isManualSetZoomRect` to `useCustomZoomRect`; remove the `isConvert` parameter of `onChartZoomStart`; `signalScaleFactor` now affects X-axis scaling only.
+* Add `GestureConfig.panClaimRatio`, `dragClaimSlopFactor`, `scaleClaimSlopFactor`, `signalScaleFactor` and `scaleSessionTimeout` for fine-grained gesture tuning.
+* Remove `setMultiTouch`, `isMultiTouchListenable`, `FlexiGestureOwner.zoomingMove` and `mainOriginPadding`.
+
+### Touch gesture overhaul (Breaking Changes)
+
+* Resolve gesture ownership once from `PointerDown` and claim the arena before an enclosing `Scrollable`; hit tests use the down position instead of a slop-displaced recognition position, making small targets reachable again.
+* Dispatch chart pan and scale by intent (finger span then direction cone) instead of pointer count; two fingers moving horizontally now pan, vertical/diagonal drags yield to outer scroll views.
+* Separate the pointer session from the recognizer segment so lifting one finger no longer starts inertia mid-gesture; cancelled drags roll back correctly.
+* Remove long-press gesture handling from non-touch devices; `enableLongPress` no longer affects mouse/trackpad input.
+
+### Non-touch (mouse / trackpad) improvements
+
+* Rewrite `onPointerSignal` via `GestureBinding.pointerSignalResolver` so the chart inside a `Scrollable` no longer triggers page scroll simultaneously.
+* Pan the chart with horizontally dominant scroll signals (Web trackpad slide, `Shift` + wheel); dispatch each signal to exactly one action (pan or zoom).
+* Allow trackpad two-finger horizontal slide without misidentifying it as pinch zoom.
+* Resize sub panes by hover + drag on the divider line (`resizeRow` cursor) instead of long-press.
+* Exit Y-axis zoom with ESC or right-click; cancel cross when starting a draw-object drag.
+* Fix trackpad pinch simultaneously panning the chart; fix cancelled mouse drag starting inertial fling.
+* Add `hitTestGridResize` for hover cursor feedback; change hover cursor over hittable `PaintObject` to `grab`.
+
+### Y-axis zoom redesign (Breaking Changes)
+
+* Scale the visible price range instead of shrinking the chart area through `padding`; `padding` keeps its declared value and `mainChartRect` stays put, so panning while zoomed no longer re-fits the Y axis.
+* Bound the reachable Y-axis zoom span with `SettingConfig.minZoomSpanRatio` (default 0.05) and `maxZoomSpanRatio` (default 20); clamp instead of reject so the wheel no longer deadlocks at the bound.
+* Track zoom as a cumulative factor derived from the range snapshot on press, unifying touch and scroll-wheel behaviour; dragging back to the start restores the original range.
+* Move zoom state (`setZoomMinMax`, `clearZoomMinMax`, `hasZoomMinMax`) from geometry mixin to `MainPaintObject`; combine children proxy parent `minMax` via override.
+* Shift the visible price range on vertical drag while zoomed, with horizontal inertial pan available in the same gesture.
+* Hand the Y axis back to auto-fit on symbol change; keep the user-set range on interval change.
+* Fix price range becoming non-finite after repeated zoom-out; fix repeated touch drags compressing range without limit.
+
+### Grid line and tick system redesign (Breaking Changes)
+
+* Move grid lines from the grid layer into the main candle object; the grid layer now only draws borders, pane separators and drag affordances.
+* Add `IPaintObject.paintGridLines` as the indicator-level grid entry, painting both axes in one pass and returning resolved positions.
+* Add sealed `GridTickMode` with three modes: `count(divisions)`, `size(spacing)` and `nice(targetDivisions)`.
+* Round main price axis ticks to readable numbers (`nice` mode, now the default); tick labels paint above indicators instead of being covered by them.
+* Rename `GridAxis` to `GridBorder`; sink tick config into indicators as `CandleBaseIndicator.horizontalGrid` / `verticalGrid` (`GridAxisConfig`).
+* Rename `PaintYAxisTicksMixin` to `PaintGridTicksMixin`; rename `nice_tick_util.dart` to `grid_tick_util.dart`.
+* Expose `PaintContext.gridVerticalDxs` so sub indicators can align vertical lines with the main pane.
+
+### Framework and layout (Breaking Changes)
+
+* Remove `_tmpPadding`, `setPadding` and `padding` parameter from `doUpdateLayout`; `padding` returns `indicator.padding` directly; combine children proxy parent padding.
+* Separate smooth display value from auto-computed target; `smoothMinMax()` no longer writes `_minMax`.
+* Move `didChangeTheme` declaration to `IndicatorObject` with `@mustCallSuper`.
+* Cache default `Paint` objects in `PaintStyleMixin`; clear on theme change.
+* Make `paintDxOffset` read-only on the controller; writes go through one clamped, notifying write point.
+* Remove `PaintContext.reportChartZoomSlideBarRect`; the zoom hit area is now derived from tick-label width.
+* Remove `CandleBasePaintObject.paintYAxisTickLines` and `paintYAxisTickLabels`.
+
+### Data validation
+
+* Replace `KlineData.canPaintChart` with `checkStartAndEnd(start, end)` on `BaseData`; move to `BaseData` alongside `start`/`end` accessors.
+* Validate the effective range in candle painting methods after applying defaults.
+* Guard `dyFactor` against non-positive `chartRect.height`; clamp `candleMinWidth` to at least 1.
+
+### Draw overlays and config API (Breaking Changes)
+
+* Persist draw overlays on every change instead of only on `storeFlexiKlineConfig()`, so a finished drawing survives a controller rebuild or app restart.
+* Refresh the draw overlay tree in `syncFlexiKlineConfig()`: overlays use their own storage key, which a shared `FlexiKlineConfig` instance could not carry between controllers.
+* Apply the current `DrawConfig` to existing overlays on sync; they kept the snapshot taken at construction, so `updateDrawConfig` never reached them.
+* Exit the draw state on sync, since rebuilding disposes the object `drawState` may point at.
+* Write back a point's `ts` / `value` when a tap confirms it during editing; only the screen offset was updated, so the point jumped back on sync.
+* Rename `reloadFlexiKlineConfig` to `syncFlexiKlineConfig`: it is not the inverse of `storeFlexiKlineConfig` and reads no storage when `getFlexiKlineConfig()` returns a shared instance (Breaking Changes).
+* Remove the `storeDrawOverlays` parameter of `storeFlexiKlineConfig`: overlays persist on change, so it was a redundant re-write (Breaking Changes).
+* Move the `storeFlexiKlineConfig` declaration off `KlineBindingBase` into `SettingBinding`: the framework never calls it (Breaking Changes).
+
+### Geometry utilities
+
+* Add `clipLineToRect(A, B, rect)`, which clips the full line through two points to a rect and returns its two boundary points.
+* Fix `reflectToRectSide` returning `rect.top` where `rect.left` was meant, which put the left-side intersection at the wrong x for any rect whose origin is not `(0, 0)`.
+* Fix `isInsideOfPolygon` never testing the closing edge, so an n-gon was judged by n-1 edges and points outside the last edge read as inside; callers no longer need to repeat the first vertex.
+
+### Other
+
+* Add `MinMax.scaleAroundCenter` and `MinMax.shift`.
+* Add `Rect.distanceFromBottom`.
+* Rename `scaledSingal` to `scaledSignal` (public API typo fix).
+
 ## 2.4.1
 * Fork: merge upstream v2.4.1 into `dev1`, keeping the fork's BusinessOverlay and example integration on top of the new v2.4 controller, pipeline and gesture ownership model.
 * Fork: adapt local example/provider configuration to the upstream v2.4 framework APIs instead of carrying older indicator/config aliases forward.

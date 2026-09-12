@@ -16,8 +16,7 @@ part of 'overlay.dart';
 
 const drawObjectDefaultZIndex = 0;
 
-typedef DrawObjectBuilder<T extends Overlay, R extends DrawObject<T>> = R?
-    Function(T overlay, DrawConfig config);
+typedef DrawObjectBuilder<T extends Overlay, R extends DrawObject<T>> = R? Function(T overlay, DrawConfig config);
 
 /// 绘制类型接口
 abstract interface class IDrawType {
@@ -55,10 +54,7 @@ final class FlexiDrawType implements IDrawType {
 
   @override
   int get hashCode {
-    return runtimeType.hashCode ^
-        id.hashCode ^
-        steps.hashCode ^
-        groupId.hashCode;
+    return runtimeType.hashCode ^ id.hashCode ^ steps.hashCode ^ groupId.hashCode;
   }
 }
 

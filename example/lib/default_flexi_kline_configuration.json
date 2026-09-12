@@ -142,8 +142,8 @@
     "_comment_zoomStartDistance": "触控缩放启动最小距离",
     "zoomSpeed": 1,
     "_comment_zoomSpeed": "触控缩放速度",
-    "isManualSetZoomRect": false,
-    "_comment_isManualSetZoomRect": "是否手动设置缩放区域"
+    "useCustomZoomRect": false,
+    "_comment_useCustomZoomRect": "是否手动设置缩放区域"
   },
 
   "cross": {

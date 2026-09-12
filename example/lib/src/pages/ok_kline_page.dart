@@ -171,13 +171,19 @@ class _OkKlinePageState extends ConsumerState<OkKlinePage>
                   ),
                   FlexiKlineWidget(
                     controller: controller,
-                    mainBackgroundView: FlexiKlineMarkView(
+                    candle: configuration.candle,
+                    time: configuration.time,
+                    mainIndicators: configuration.mainIndicators,
+                    subIndicators: configuration.subIndicators,
+                    mainBackgroundBuilder: (context, controller) =>
+                        FlexiKlineMarkView(
                       margin: EdgeInsetsDirectional.only(
                         bottom: 10.r,
                         start: 36.r,
                       ),
                     ),
-                    mainForegroundViewBuilder: _buildKlineMainForgroundView,
+                    mainForegroundBuilder: (context, controller) =>
+                        _buildKlineMainForgroundView(context),
                     onDoubleTap: setFullScreen,
                     drawToolbar: FlexiKlineDrawToolbar(
                       controller: controller,

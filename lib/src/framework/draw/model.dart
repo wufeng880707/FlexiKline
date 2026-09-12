@@ -98,16 +98,19 @@ class Overlay implements Comparable<Overlay> {
     required LineConfig line,
   }) =>
       Overlay(
-        // 毫秒时间戳作 id 在同一毫秒内会撞号，叠加单调递增计数器保证唯一。
-        id: DateTime.now().millisecondsSinceEpoch * 1000 + (_idSeq = (_idSeq + 1) % 1000),
+        id: DateTime.now().millisecondsSinceEpoch,
         key: key,
         type: type,
         line: line,
         points: List.filled(type.steps, null),
       );
 
-  static int _idSeq = 0;
-
+  /// Overlay 标识, 与 [key]、[type] 一起构成 `==` 与 [hashCode]。
+  ///
+  /// [Overlay.fromType] 取创建时刻的毫秒时间戳。交互绘制不会撞号 —— 它在取绘制工具时
+  /// 赋值, 两次取工具之间隔着人的操作时间。但**程序化地在同一毫秒内为同一 key + type
+  /// 创建两个** overlay 会得到相同身份, 后者在 `SortableHashSet` 里顶掉前者;
+  /// 这类批量创建应自行给出 [id]。
   final int id;
   final String key;
   final IDrawType type;

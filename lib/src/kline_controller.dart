@@ -15,14 +15,7 @@
 import 'core/core.dart';
 
 class FlexiKlineController extends KlineBindingBase
-    with
-        SettingBinding,
-        StateBinding,
-        GridBinding,
-        ChartBinding,
-        CrossBinding,
-        DrawBinding,
-        BusinessOverlayBinding {
+    with SettingBinding, StateBinding, GridBinding, ChartBinding, CrossBinding, DrawBinding, BusinessOverlayBinding {
   FlexiKlineController({
     required super.configuration,
     super.initialLayoutMode,

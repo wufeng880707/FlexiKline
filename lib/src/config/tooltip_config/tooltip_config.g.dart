@@ -60,8 +60,7 @@ class _$TooltipConfigCWProxyImpl implements _$TooltipConfigCWProxy {
   TooltipConfig spacing(double spacing) => this(spacing: spacing);
 
   @override
-  TooltipConfig hitTestMargin(double hitTestMargin) =>
-      this(hitTestMargin: hitTestMargin);
+  TooltipConfig hitTestMargin(double hitTestMargin) => this(hitTestMargin: hitTestMargin);
 
   @override
   TooltipConfig style(TextStyle style) => this(style: style);
@@ -126,23 +125,17 @@ extension $TooltipConfigCopyWith on TooltipConfig {
 // JsonSerializableGenerator
 // **************************************************************************
 
-TooltipConfig _$TooltipConfigFromJson(Map<String, dynamic> json) =>
-    TooltipConfig(
+TooltipConfig _$TooltipConfigFromJson(Map<String, dynamic> json) => TooltipConfig(
       show: json['show'] as bool? ?? true,
-      margin: const EdgeInsetsConverter()
-          .fromJson(json['margin'] as Map<String, dynamic>),
-      padding: const EdgeInsetsConverter()
-          .fromJson(json['padding'] as Map<String, dynamic>),
-      radius: const BorderRadiusConverter()
-          .fromJson(json['radius'] as Map<String, dynamic>),
+      margin: const EdgeInsetsConverter().fromJson(json['margin'] as Map<String, dynamic>),
+      padding: const EdgeInsetsConverter().fromJson(json['padding'] as Map<String, dynamic>),
+      radius: const BorderRadiusConverter().fromJson(json['radius'] as Map<String, dynamic>),
       spacing: (json['spacing'] as num?)?.toDouble() ?? 2,
       hitTestMargin: (json['hitTestMargin'] as num?)?.toDouble() ?? 2,
-      style: const TextStyleConverter()
-          .fromJson(json['style'] as Map<String, dynamic>),
+      style: const TextStyleConverter().fromJson(json['style'] as Map<String, dynamic>),
     );
 
-Map<String, dynamic> _$TooltipConfigToJson(TooltipConfig instance) =>
-    <String, dynamic>{
+Map<String, dynamic> _$TooltipConfigToJson(TooltipConfig instance) => <String, dynamic>{
       'show': instance.show,
       'margin': const EdgeInsetsConverter().toJson(instance.margin),
       'padding': const EdgeInsetsConverter().toJson(instance.padding),

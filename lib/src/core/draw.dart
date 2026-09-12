@@ -53,7 +53,7 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
 
   @override
   void markRepaintDraw() {
-    if (drawState.isOngoing || _drawObjectManager.hasObject) {
+    if (hasDrawOverlay) {
       _markRepaintDraw();
     }
   }
@@ -94,6 +94,10 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
 
   bool get isDrawVisible => drawVisibilityListenable.value;
 
+  bool get hasDrawOverlay {
+    return drawState.isOngoing || _drawObjectManager.hasObject;
+  }
+
   @override
   MagnetMode get drawMagnet => drawMagnetModeListenable.value;
 
@@ -116,6 +120,26 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
       _drawObjectManager.onSymbolChanged(spec, drawConfig);
       exitDraw();
     }
+  }
+
+  /// 追平绘制 overlay: 按存储重建对象树。
+  ///
+  /// overlay 不在 [FlexiKlineConfig] 里，共享配置实例带不动它。重建顺带让每个
+  /// [DrawObject] 换到新的 [DrawConfig]（它持有的是构造期快照），并 dispose 旧对象，
+  /// 因此必须 [exitDraw] —— 否则 [drawState] 指向已弃对象。
+  @override
+  void syncFlexiKlineConfig([FlexiKlineConfig? config]) {
+    super.syncFlexiKlineConfig(config);
+    _drawObjectManager.updateDrawOverlaysConfig(drawConfig);
+    exitDraw();
+  }
+
+  /// 把当前 overlay 列表落盘。
+  ///
+  /// 任何改动 [Overlay] 持久化字段的动作**结束时**都要调: points、line、lock、zIndex。
+  /// 内存与存储一旦分叉，[syncFlexiKlineConfig] 按存储重建就会回退未落盘的改动。
+  void _storeDrawOverlays() {
+    _drawObjectManager.storeDrawOverlaysConfig();
   }
 
   void prepareDraw({bool force = false}) {
@@ -169,7 +193,7 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
   }
 
   /// 更新当前指针坐标
-  void onDrawUpdate(GestureData data) {
+  void onDrawUpdate(Offset position) {
     if (!drawState.isDrawing) return;
     final object = drawState.object!;
     final pointer = object.pointer;
@@ -180,7 +204,7 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
       }());
       return;
     }
-    final newOffset = magneticSnap(data.offset);
+    final newOffset = magneticSnap(position);
     if (newOffset != pointer.offset) {
       object.onUpdateDrawPoint(pointer, newOffset);
       _drawPointerNotifier.updateValue(pointer);
@@ -189,15 +213,15 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
   }
 
   /// 确认动作.
-  void onDrawConfirm(GestureData data) {
+  void onDrawConfirm(Offset position) {
     final object = drawState.object;
     if (object == null) return;
 
     if (object.isDrawing) {
       Point? pointer = object.pointer;
       if (pointer == null) {
-        // 非触摸设备启动时, 不会设置初始指针, 只有在第一次Tap时, pointer才确认第一个指针
-        final newOffset = magneticSnap(data.offset);
+        // 指针未预置时(不预置初始指针的输入路径), 第一次确认才落下第一个指针
+        final newOffset = magneticSnap(position);
         pointer = Point.pointer(object.nextIndex, newOffset);
       }
 
@@ -208,13 +232,14 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
         // 绘制完成, 使用line配置绘制实线.
         object.setDrawLineConfig(object.line);
         _drawObjectManager.addDrawObject(object, addToTop: true);
+        _storeDrawOverlays();
         if (drawContinuousListenable.value) {
           final nextObj = _drawObjectManager.generateDrawObject(
             object.clone(),
             drawConfig,
           );
           if (nextObj != null) {
-            final initOffset = object.lastPoint?.offset ?? data.offset;
+            final initOffset = object.lastPoint?.offset ?? position;
             nextObj.setPointer(Point.pointer(0, magneticSnap(initOffset)));
             _drawPointerNotifier.updateValue(nextObj.pointer);
             _drawState = DrawState.draw(nextObj);
@@ -232,9 +257,14 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
         // 当前处于编辑状态, 但是pointer又没有被赋值, 此时点击事件为确认完成绘制.
         updateDrawObjectPointsData(object);
         _drawObjectManager.addDrawObject(object, replaceIfPresent: false);
+        _storeDrawOverlays();
         _drawState = const Prepared();
       } else {
         object.confirmPointer();
+        // 与其他提交路径同源: onUpdateDrawPoint 只改 offset, ts/value 要在落盘前回填,
+        // 否则存下去的是与视觉位置不符的旧蜡烛坐标。
+        updateDrawObjectPointsData(object);
+        _storeDrawOverlays();
       }
     }
 
@@ -251,12 +281,11 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
     return object.hitTestPoint(this, position) != null || object.hitTest(this, position, isMove: true);
   }
 
-  bool onDrawMoveStart(GestureData data) {
+  bool onDrawMoveStart(Offset position) {
     if (!drawState.isEditing) return false; // 未完成的暂不允许移动
     final object = drawState.object!;
     if (object.lock) return false; // 锁定状态不允许移动
 
-    final position = data.offset;
     // 检查是否在某个绘制点上
     final point = object.hitTestPoint(this, position);
     if (point != null) {
@@ -280,16 +309,17 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
   }
 
   /// 移动Overlay
-  void onDrawMoveUpdate(GestureData data) {
+  ///
+  /// [position] 移动单个绘制点时作为新落点(经磁吸校正), [delta] 整体平移时施加到每个点。
+  void onDrawMoveUpdate(Offset position, Offset delta) {
     if (!drawState.isEditing) return; // 未完成的暂不允许移动
     final object = drawState.object!;
 
-    final delta = data.delta;
     final pointer = object.pointer;
     if (pointer != null) {
       // 当前移动一个编辑状态的Overlay的某个绘制点指针时,
       // 需要通过[DrawObject]的`onUpdatePoint`接口来校正offset.
-      final newOffset = magneticSnap(data.offset);
+      final newOffset = magneticSnap(position);
       if (newOffset != pointer.offset) {
         object.onUpdateDrawPoint(pointer, newOffset);
         _drawPointerNotifier.updateValue(pointer);
@@ -326,6 +356,7 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
       }
     }
     updateDrawObjectPointsData(object);
+    _storeDrawOverlays();
     object.setMoveing(false);
     _drawPointerNotifier.updateValue(null);
     _notifyDrawStateChange();
@@ -389,6 +420,7 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
       strokeWidth: strokeWidth,
       lineType: lineType,
     )) {
+      _storeDrawOverlays();
       _markRepaintDraw();
       _notifyDrawStateChange();
       return true;
@@ -400,6 +432,7 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
     final object = drawState.object;
     if (object == null) return false;
     object.setDrawLockState(isLock);
+    _storeDrawOverlays();
     _markRepaintDraw();
     _notifyDrawStateChange();
     return true;
@@ -440,6 +473,7 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
     final object = drawState.object;
     if (object == null) return false;
     _drawObjectManager.moveToTop(object);
+    _storeDrawOverlays();
     _markRepaintDraw();
     return true;
   }
@@ -455,6 +489,7 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
     final object = drawState.object;
     if (object == null) return false;
     _drawObjectManager.moveToBottom(object);
+    _storeDrawOverlays();
     _markRepaintDraw();
     return true;
   }
@@ -486,14 +521,14 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
     if (!drawConfig.enable) return;
 
     /// 首先绘制已完成的overlayObjectList
-    drawOverlayObjectList(canvas, size);
+    _drawOverlayObjectList(canvas, size);
 
     /// 最后绘制当前处于Drawing或Editing状态的Overlay.
-    drawStateOverlayObject(canvas, size);
+    _drawStateOverlayObject(canvas, size);
   }
 
   /// 绘制已完成的OverlayList
-  void drawOverlayObjectList(Canvas canvas, Size size) {
+  void _drawOverlayObjectList(Canvas canvas, Size size) {
     final stateObject = drawState.object;
     for (final object in _drawObjectManager.overlayObjectList) {
       if (object.moving) continue;
@@ -512,7 +547,7 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
     }
   }
 
-  void drawStateOverlayObject(Canvas canvas, Size size) {
+  void _drawStateOverlayObject(Canvas canvas, Size size) {
     final object = drawState.object;
     if (object == null) return;
 

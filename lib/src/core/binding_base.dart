@@ -44,11 +44,8 @@ abstract class KlineBindingBase with FlexiLog implements PaintContext, DrawConte
   /// 绘制工具对象管理器。
   final OverlayDrawObjectManager _drawObjectManager;
 
-  /// 业务指标外部数据存储
-  final Map<IIndicatorKey, Object> _businessDataMap = {};
-
-  /// 蜡烛合并与指标计算流水线宿主，由 [StateBinding.init] 初始化。
-  late KlineDataPipelineHost _pipelineHost;
+  /// 蜡烛合并与指标计算流水线，由 [StateBinding.init] 初始化。
+  late KlineDataPipeline _pipeline;
 
   KlineBindingBase({
     required this.configuration,
@@ -86,18 +83,15 @@ abstract class KlineBindingBase with FlexiLog implements PaintContext, DrawConte
     logd('initState base');
   }
 
-  @protected
   @mustCallSuper
   void dispose() {
     logd('dispose base');
-    // 不在此落盘：时机由业务侧决定（见 storeFlexiKlineConfig）。
+    // 不在此落盘：时机由业务侧决定（见 `SettingBinding.storeFlexiKlineConfig`）。
     // 多个 Controller 共享同一份配置时，自动落盘会让从属侧用自己的运行时状态覆盖对侧。
     _paintObjectManager.dispose();
     _drawObjectManager.dispose();
-    _businessDataMap.clear();
   }
 
-  @protected
   @mustCallSuper
   void onThemeChanged([covariant IFlexiKlineTheme? oldTheme]) {
     logd('onThemeChanged base');
@@ -105,7 +99,6 @@ abstract class KlineBindingBase with FlexiLog implements PaintContext, DrawConte
     // 不修改 [FlexiKlineConfig] 的任何字段。
   }
 
-  @protected
   @mustCallSuper
   void onLanguageChanged() {
     logd('onLanguageChanged base');
@@ -137,46 +130,6 @@ abstract class KlineBindingBase with FlexiLog implements PaintContext, DrawConte
     return configuration.setConfig(key, value);
   }
 
-  /// 注入业务指标的外部数据
-  ///
-  /// 外部（如 Riverpod Provider）在数据变更或 timeBar 切换时调用，
-  /// 将已处理好的数据注入框架。[ExternalPaintObject] 在绘制时通过
-  /// [getBusinessData] 获取。
-  void setBusinessData<T extends Object>(IIndicatorKey key, T data) {
-    final old = _businessDataMap[key];
-    if (identical(old, data)) return;
-    _businessDataMap[key] = data;
-    if (!isMounted) return;
-    markRepaintChart(reset: true);
-  }
-
-  /// 清除 [key] 指定的业务数据
-  void removeBusinessData(IIndicatorKey key) {
-    if (_businessDataMap.remove(key) != null) {
-      if (!isMounted) return;
-      markRepaintChart(reset: true);
-    }
-  }
-
-  @override
-  T? getBusinessData<T>(IIndicatorKey key) {
-    final data = _businessDataMap[key];
-    return data is T ? data : null;
-  }
-
-  /// 落盘当前 FlexiKline 配置。
-  ///
-  /// 框架不代为决定时机：既不在 [dispose] 也不在 [onThemeChanged] 自动调用，
-  /// 由业务侧在合适的时机（如页面销毁前、用户显式保存）调用。
-  /// 多个 Controller 共享同一份配置时，应只由配置拥有者一侧落盘。
-  void storeFlexiKlineConfig({
-    bool storeDrawOverlays = true,
-  });
-
-  /// Controller 是否处于已挂载状态（由 SettingBinding 提供）。
-  /// 公开的变更 API 在 dispose 后应早退，避免操作已释放的 repaint Notifier。
-  bool get isMounted;
-
   /// 请求重绘 Grid 图层。
   @protected
   void markRepaintGrid();
@@ -195,8 +148,7 @@ abstract class KlineBindingBase with FlexiLog implements PaintContext, DrawConte
 
   /// 请求重绘 BusinessOverlay 几何层。
   ///
-  /// 业务叠加层只依赖主图价格映射与布局，不应跟随每一次 K 线水平平移重绘。
-  @protected
+  /// 基类提供空实现，fork 的 [BusinessOverlayBinding] 覆写后接入独立图层。
   void markRepaintBusinessOverlayGeometry() {}
 
   /// 取消当前 PaintObject 拖动并通知认领对象回滚临时状态。
@@ -228,8 +180,8 @@ abstract class KlineBindingBase with FlexiLog implements PaintContext, DrawConte
 
   /// 按当前 [computedDataCapacity] 重建当前 KlineData 的 slots，并使其余缓存失效。
   ///
-  /// 在 computed 指标声明导致 slot 容量变化后调用，确保当前数据 slots 与当前
-  /// 指标容量一致；其余缓存数据因指标声明已变、其 slot 值已陈旧，统一丢弃，
+  /// 在 computed 指标声明增长（slot 容量高水位上升）后调用，确保当前数据能容纳
+  /// 新增高位指标；其余缓存数据因指标声明已变、其 slot 值已陈旧，统一丢弃，
   /// 下次切换时重新加载。由 StateBinding 实现。
   @protected
   void syncComputedSlotCapacity();
@@ -245,7 +197,7 @@ abstract class KlineBindingBase with FlexiLog implements PaintContext, DrawConte
   /// 蜡烛宽度改变、数据量减少、主图变宽、`minPaintBlankRate` 改变。
   ///
   /// 手势路径在赋值 `paintDxOffset` 时已顺带夹取；非赋值路径（如
-  /// `reloadFlexiKlineConfig` 直接换掉蜡烛宽度）改变了区间却没有新偏移可赋，
+  /// `syncFlexiKlineConfig` 直接换掉蜡烛宽度）改变了区间却没有新偏移可赋，
   /// 需要主动调用本方法，否则越界的旧偏移会让用户只能向一个方向平移才能恢复。
   @protected
   void constrainPaintDxOffset();
@@ -309,11 +261,8 @@ class FlexiStateNotifier<T> extends ValueNotifier<T> {
   /// 用于 build 阶段设置初始值，避免触发订阅者 setState。
   void setSilently(T val) {
     _silent = true;
-    try {
-      value = val;
-    } finally {
-      _silent = false;
-    }
+    value = val;
+    _silent = false;
   }
 
   /// 赋值并保证恰好通知一次。

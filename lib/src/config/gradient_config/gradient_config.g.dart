@@ -125,38 +125,27 @@ extension $GradientConfigCopyWith on GradientConfig {
 // JsonSerializableGenerator
 // **************************************************************************
 
-GradientConfig _$GradientConfigFromJson(Map<String, dynamic> json) =>
-    GradientConfig(
+GradientConfig _$GradientConfigFromJson(Map<String, dynamic> json) => GradientConfig(
       begin: json['begin'] == null
           ? Alignment.topCenter
-          : const AlignmentConverter()
-              .fromJson(json['begin'] as Map<String, dynamic>),
+          : const AlignmentConverter().fromJson(json['begin'] as Map<String, dynamic>),
       end: json['end'] == null
           ? Alignment.bottomCenter
-          : const AlignmentConverter()
-              .fromJson(json['end'] as Map<String, dynamic>),
-      stops: (json['stops'] as List<dynamic>?)
-          ?.map((e) => (e as num).toDouble())
-          .toList(),
-      tileMode: json['tileMode'] == null
-          ? TileMode.decal
-          : const TileModeConverter().fromJson(json['tileMode'] as String),
+          : const AlignmentConverter().fromJson(json['end'] as Map<String, dynamic>),
+      stops: (json['stops'] as List<dynamic>?)?.map((e) => (e as num).toDouble()).toList(),
+      tileMode:
+          json['tileMode'] == null ? TileMode.decal : const TileModeConverter().fromJson(json['tileMode'] as String),
       startAlpha: (json['startAlpha'] as num?)?.toDouble() ?? 0.5,
       endAlpha: (json['endAlpha'] as num?)?.toDouble() ?? 0.0,
-      colors: (json['colors'] as List<dynamic>?)
-          ?.map((e) => const ColorConverter().fromJson(e as String))
-          .toList(),
+      colors: (json['colors'] as List<dynamic>?)?.map((e) => const ColorConverter().fromJson(e as String)).toList(),
     );
 
-Map<String, dynamic> _$GradientConfigToJson(GradientConfig instance) =>
-    <String, dynamic>{
+Map<String, dynamic> _$GradientConfigToJson(GradientConfig instance) => <String, dynamic>{
       'begin': const AlignmentConverter().toJson(instance.begin),
       'end': const AlignmentConverter().toJson(instance.end),
       if (instance.stops case final value?) 'stops': value,
       'tileMode': const TileModeConverter().toJson(instance.tileMode),
       'startAlpha': instance.startAlpha,
       'endAlpha': instance.endAlpha,
-      if (instance.colors?.map(const ColorConverter().toJson).toList()
-          case final value?)
-        'colors': value,
+      if (instance.colors?.map(const ColorConverter().toJson).toList() case final value?) 'colors': value,
     };

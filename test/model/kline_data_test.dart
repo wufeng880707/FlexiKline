@@ -34,10 +34,7 @@ class _Item {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is _Item &&
-          runtimeType == other.runtimeType &&
-          ts == other.ts &&
-          val == other.val;
+      other is _Item && runtimeType == other.runtimeType && ts == other.ts && val == other.val;
 }
 
 bool _listEq(List a, List b) {

@@ -39,23 +39,19 @@ class _$ToleranceConfigCWProxyImpl implements _$ToleranceConfigCWProxy {
   final ToleranceConfig _value;
 
   @override
-  ToleranceConfig maxDuration(int maxDuration) =>
-      this(maxDuration: maxDuration);
+  ToleranceConfig maxDuration(int maxDuration) => this(maxDuration: maxDuration);
 
   @override
-  ToleranceConfig distanceFactor(double distanceFactor) =>
-      this(distanceFactor: distanceFactor);
+  ToleranceConfig distanceFactor(double distanceFactor) => this(distanceFactor: distanceFactor);
 
   @override
   ToleranceConfig curvestr(String curvestr) => this(curvestr: curvestr);
 
   @override
-  ToleranceConfig panSmoothFactor(double panSmoothFactor) =>
-      this(panSmoothFactor: panSmoothFactor);
+  ToleranceConfig panSmoothFactor(double panSmoothFactor) => this(panSmoothFactor: panSmoothFactor);
 
   @override
-  ToleranceConfig convergenceRatio(double convergenceRatio) =>
-      this(convergenceRatio: convergenceRatio);
+  ToleranceConfig convergenceRatio(double convergenceRatio) => this(convergenceRatio: convergenceRatio);
 
   @override
 
@@ -107,8 +103,7 @@ extension $ToleranceConfigCopyWith on ToleranceConfig {
 // JsonSerializableGenerator
 // **************************************************************************
 
-ToleranceConfig _$ToleranceConfigFromJson(Map<String, dynamic> json) =>
-    ToleranceConfig(
+ToleranceConfig _$ToleranceConfigFromJson(Map<String, dynamic> json) => ToleranceConfig(
       maxDuration: (json['maxDuration'] as num?)?.toInt() ?? 3000,
       distanceFactor: (json['distanceFactor'] as num?)?.toDouble() ?? 0.8,
       curvestr: json['curvestr'] as String? ?? 'easeOutCubic',
@@ -116,8 +111,7 @@ ToleranceConfig _$ToleranceConfigFromJson(Map<String, dynamic> json) =>
       convergenceRatio: (json['convergenceRatio'] as num?)?.toDouble() ?? 0.85,
     );
 
-Map<String, dynamic> _$ToleranceConfigToJson(ToleranceConfig instance) =>
-    <String, dynamic>{
+Map<String, dynamic> _$ToleranceConfigToJson(ToleranceConfig instance) => <String, dynamic>{
       'maxDuration': instance.maxDuration,
       'distanceFactor': instance.distanceFactor,
       'curvestr': instance.curvestr,

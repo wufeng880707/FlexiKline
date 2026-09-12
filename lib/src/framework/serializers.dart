@@ -24,6 +24,7 @@ import '../utils/convert_util.dart';
 import 'chart/indicator.dart';
 import 'chart_type.dart';
 import 'draw/overlay.dart';
+import 'grid_tick_mode.dart';
 
 /// IndicatorKey 序列化转换器
 ///
@@ -400,6 +401,34 @@ class LineTypeConverter implements JsonConverter<LineType, String> {
   @override
   String toJson(LineType object) {
     return object.name;
+  }
+}
+
+class GridTickModeConverter implements JsonConverter<GridTickMode, Map<String, dynamic>> {
+  const GridTickModeConverter();
+
+  @override
+  GridTickMode fromJson(Map<String, dynamic> json) {
+    final type = json['type'] as String?;
+    switch (type) {
+      case 'count':
+        return GridCountTickMode(parseInt(json['divisions']) ?? 5);
+      case 'size':
+        return GridSizeTickMode(parseDouble(json['spacing']) ?? 0);
+      case 'nice':
+        return GridNiceTickMode(targetDivisions: parseInt(json['targetDivisions']) ?? 5);
+      default:
+        return GridTickMode.fallback;
+    }
+  }
+
+  @override
+  Map<String, dynamic> toJson(GridTickMode mode) {
+    return switch (mode) {
+      GridCountTickMode(:final divisions) => {'type': mode.type, 'divisions': divisions},
+      GridSizeTickMode(:final spacing) => {'type': mode.type, 'spacing': spacing},
+      GridNiceTickMode(:final targetDivisions) => {'type': mode.type, 'targetDivisions': targetDivisions},
+    };
   }
 }
 
@@ -968,6 +997,7 @@ const _basicConverterList = <JsonConverter>[
   PaintingStyleConverter(),
   BlendModeConverter(),
   LineTypeConverter(),
+  GridTickModeConverter(),
   EdgeInsetsConverter(),
   SizeConverter(),
   RectConverter(),

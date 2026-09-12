@@ -57,20 +57,16 @@ class _$MagnifierConfigCWProxyImpl implements _$MagnifierConfigCWProxy {
   MagnifierConfig size(Size size) => this(size: size);
 
   @override
-  MagnifierConfig magnificationScale(double magnificationScale) =>
-      this(magnificationScale: magnificationScale);
+  MagnifierConfig magnificationScale(double magnificationScale) => this(magnificationScale: magnificationScale);
 
   @override
-  MagnifierConfig clipBehavior(Clip clipBehavior) =>
-      this(clipBehavior: clipBehavior);
+  MagnifierConfig clipBehavior(Clip clipBehavior) => this(clipBehavior: clipBehavior);
 
   @override
-  MagnifierConfig decorationOpacity(double decorationOpacity) =>
-      this(decorationOpacity: decorationOpacity);
+  MagnifierConfig decorationOpacity(double decorationOpacity) => this(decorationOpacity: decorationOpacity);
 
   @override
-  MagnifierConfig decorationShadows(List<BoxShadow>? decorationShadows) =>
-      this(decorationShadows: decorationShadows);
+  MagnifierConfig decorationShadows(List<BoxShadow>? decorationShadows) => this(decorationShadows: decorationShadows);
 
   @override
   MagnifierConfig shapeSide(BorderSide shapeSide) => this(shapeSide: shapeSide);
@@ -140,44 +136,34 @@ extension $MagnifierConfigCopyWith on MagnifierConfig {
 // JsonSerializableGenerator
 // **************************************************************************
 
-MagnifierConfig _$MagnifierConfigFromJson(Map<String, dynamic> json) =>
-    MagnifierConfig(
+MagnifierConfig _$MagnifierConfigFromJson(Map<String, dynamic> json) => MagnifierConfig(
       enable: json['enable'] as bool? ?? true,
       margin: json['margin'] == null
           ? const EdgeInsets.all(1)
-          : const EdgeInsetsConverter()
-              .fromJson(json['margin'] as Map<String, dynamic>),
+          : const EdgeInsetsConverter().fromJson(json['margin'] as Map<String, dynamic>),
       size: json['size'] == null
           ? const Size(80, 80)
-          : const SizeConverter()
-              .fromJson(json['size'] as Map<String, dynamic>),
+          : const SizeConverter().fromJson(json['size'] as Map<String, dynamic>),
       magnificationScale: (json['magnificationScale'] as num?)?.toDouble() ?? 2,
-      clipBehavior: json['clipBehavior'] == null
-          ? Clip.none
-          : const ClipConverter().fromJson(json['clipBehavior'] as String),
+      clipBehavior:
+          json['clipBehavior'] == null ? Clip.none : const ClipConverter().fromJson(json['clipBehavior'] as String),
       decorationOpacity: (json['decorationOpacity'] as num?)?.toDouble() ?? 1.0,
       decorationShadows: (json['decorationShadows'] as List<dynamic>?)
-          ?.map((e) =>
-              const BoxShadowConverter().fromJson(e as Map<String, dynamic>))
+          ?.map((e) => const BoxShadowConverter().fromJson(e as Map<String, dynamic>))
           .toList(),
       shapeSide: json['shapeSide'] == null
           ? const BorderSide(color: transparent, width: 0.5)
-          : const BorderSideConvert()
-              .fromJson(json['shapeSide'] as Map<String, dynamic>),
+          : const BorderSideConvert().fromJson(json['shapeSide'] as Map<String, dynamic>),
     );
 
-Map<String, dynamic> _$MagnifierConfigToJson(MagnifierConfig instance) =>
-    <String, dynamic>{
+Map<String, dynamic> _$MagnifierConfigToJson(MagnifierConfig instance) => <String, dynamic>{
       'enable': instance.enable,
       'margin': const EdgeInsetsConverter().toJson(instance.margin),
       'size': const SizeConverter().toJson(instance.size),
       'magnificationScale': instance.magnificationScale,
       'clipBehavior': const ClipConverter().toJson(instance.clipBehavior),
       'decorationOpacity': instance.decorationOpacity,
-      if (instance.decorationShadows
-              ?.map(const BoxShadowConverter().toJson)
-              .toList()
-          case final value?)
+      if (instance.decorationShadows?.map(const BoxShadowConverter().toJson).toList() case final value?)
         'decorationShadows': value,
       'shapeSide': const BorderSideConvert().toJson(instance.shapeSide),
     };

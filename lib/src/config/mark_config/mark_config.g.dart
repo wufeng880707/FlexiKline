@@ -51,8 +51,7 @@ class _$MarkConfigCWProxyImpl implements _$MarkConfigCWProxy {
   MarkConfig text(TextAreaConfig text) => this(text: text);
 
   @override
-  MarkConfig hitTestMargin(double hitTestMargin) =>
-      this(hitTestMargin: hitTestMargin);
+  MarkConfig hitTestMargin(double hitTestMargin) => this(hitTestMargin: hitTestMargin);
 
   @override
 
@@ -107,21 +106,15 @@ extension $MarkConfigCopyWith on MarkConfig {
 MarkConfig _$MarkConfigFromJson(Map<String, dynamic> json) => MarkConfig(
       show: json['show'] as bool? ?? true,
       spacing: (json['spacing'] as num?)?.toDouble() ?? 0,
-      line: json['line'] == null
-          ? const LineConfig()
-          : LineConfig.fromJson(json['line'] as Map<String, dynamic>),
+      line: json['line'] == null ? const LineConfig() : LineConfig.fromJson(json['line'] as Map<String, dynamic>),
       text: json['text'] == null
           ? const TextAreaConfig(
-              style: TextStyle(
-                  fontSize: defaultTextSize,
-                  overflow: TextOverflow.ellipsis,
-                  height: defaultTextHeight))
+              style: TextStyle(fontSize: defaultTextSize, overflow: TextOverflow.ellipsis, height: defaultTextHeight))
           : TextAreaConfig.fromJson(json['text'] as Map<String, dynamic>),
       hitTestMargin: (json['hitTestMargin'] as num?)?.toDouble() ?? 0,
     );
 
-Map<String, dynamic> _$MarkConfigToJson(MarkConfig instance) =>
-    <String, dynamic>{
+Map<String, dynamic> _$MarkConfigToJson(MarkConfig instance) => <String, dynamic>{
       'show': instance.show,
       'spacing': instance.spacing,
       'line': instance.line.toJson(),

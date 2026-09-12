@@ -14,9 +14,7 @@
 
 part of 'indicator.dart';
 
-/// IndicatorObject: 保存 Indicator 配置
-///
-/// 提供 [Indicator] 的所有属性。
+/// PaintObject / Indicator 配置的运行时宿主, 提供排序、相等性和主题回调。
 abstract class IndicatorObject<T extends Indicator>
     implements Comparable<IndicatorObject<T>>, IPaintBounding, IPaintState {
   IndicatorObject();
@@ -62,8 +60,7 @@ abstract class IndicatorObject<T extends Indicator>
   double? _tmpHeight;
   double get height => _tmpHeight ?? indicator.height;
 
-  EdgeInsets? _tmpPadding;
-  EdgeInsets get padding => _tmpPadding ?? indicator.padding;
+  EdgeInsets get padding => indicator.padding;
 
   /// 本对象几何计算要让出的 tips 区域高度; 0 表示不让出。
   ///
@@ -90,13 +87,17 @@ abstract class IndicatorObject<T extends Indicator>
 
   @override
   int get hashCode => runtimeType.hashCode ^ key.hashCode;
+
+  /// 主题变化时回调。
+  ///
+  /// 子类和 mixin 可 override 此方法清理主题派生的缓存资源（如画笔、颜色），
+  /// 但必须调用 `super.didChangeTheme()`。
+  @protected
+  @mustCallSuper
+  void didChangeTheme() {}
 }
 
-/// PaintObject
-///
-/// 通过混入边界计算与数据初始化计算，简化 PaintObject 接口。
-/// 1. 定义 PaintObject 行为：通过实现对应的接口，实现 Chart 的配置、计算、绘制、Cross。
-/// 2. [_parent] 保存当前绘制对象的父级。
+/// 所有指标绘制对象的基类, 混入边界计算、几何状态与画笔缓存。
 abstract class PaintObject<T extends Indicator<IIndicatorKey>> extends IndicatorObject<T>
     with FlexiLog, PaintStyleMixin<T>, PaintObjectBoundingMixin<T>, PaintObjectGeometryStateMixin<T>
     implements IPaintObject, IPaintLifecycle {
@@ -104,6 +105,27 @@ abstract class PaintObject<T extends Indicator<IIndicatorKey>> extends Indicator
   PaintObject? _parent;
 
   bool get hasParentObject => _parent != null;
+
+  /// combine 子对象代理主区的区间: 绘制用的 minMax（含 smooth / zoom）来自 parent,
+  /// 自身的 [_minMax] 仅供主区合并使用。alone / 副区走 mixin 默认链。
+  @override
+  MinMax get minMax {
+    if (paintMode.isCombine && _parent != null) {
+      return _parent!.minMax;
+    }
+    return super.minMax;
+  }
+
+  /// combine 子对象与主区共享绘制区域, padding 代理 parent 的值,
+  /// 保证 [chartRect] / [topRect] / [bottomRect] 与主区一致。
+  /// alone / 副区使用自己 [indicator.padding] 的声明值。
+  @override
+  EdgeInsets get padding {
+    if (paintMode.isCombine && _parent != null) {
+      return _parent!.padding;
+    }
+    return super.padding;
+  }
 
   /// 将 PaintObject 挂载到绘制系统。
   /// 子类可 override 此方法在挂载时做额外初始化，但必须先调用 `super.mount()`。
@@ -139,9 +161,6 @@ abstract class PaintObject<T extends Indicator<IIndicatorKey>> extends Indicator
     // 基类不处理 precompute，由 ComputedPaintObject 处理
   }
 
-  @protected
-  void didChangeTheme() {}
-
   /// 进入绘制树（几何首次有效）时回调。默认无操作。
   @protected
   @override
@@ -168,6 +187,16 @@ abstract class PaintObject<T extends Indicator<IIndicatorKey>> extends Indicator
     if (_disposed) return;
     _disposed = true;
     _parent = null;
+  }
+
+  /// 默认不产出任何网格线。
+  ///
+  /// 要与主区竖线对齐的副区指标覆写它, 把 [PaintContext.gridVerticalDxs] 交给
+  /// `PaintGridTicksMixin.paintVerticalGridLines` 即可 —— 编排保证主区那一趟已经跑完。
+  @protected
+  @override
+  ({List<double> dxs, List<double> dys}) paintGridLines(Canvas canvas, Size size) {
+    return (dxs: const [], dys: const []);
   }
 
   @protected
@@ -328,12 +357,37 @@ abstract class ExternalPaintObject<T extends ExternalIndicator> extends PaintObj
 /// 蜡烛图绘制对象
 ///
 /// 使用 [DirectIndicatorKey]，属于基础/系统指标，不占 slot。
-abstract class CandleBasePaintObject<T extends CandleBaseIndicator> extends DirectPaintObject<T> {
+abstract class CandleBasePaintObject<T extends CandleBaseIndicator> extends DirectPaintObject<T>
+    with PaintGridTicksMixin {
   /// 获取当前蜡烛图的绘制类型
   FlexiChartType resolveChartType();
 
   /// 是否在蜡烛图类型为线图时隐藏指标
   bool get hideMainIndicatorsInLineChartMode => false;
+
+  /// 绘制主区网格线: 先竖线, 后横线, 一趟画完并交出两个方向的位置。
+  ///
+  /// 由框架在主区可见区间就绪之后、遍历主区子对象之前调用, 于是这里没有「哪些线现在能画」
+  /// 的分支: `nice` 横线要的区间此刻已经有了, 横竖各自 resolve 再 paint 即可。
+  ///
+  /// 数据未就绪那一帧走的是同一个方法, 只是 [resolveHorizontalDys] 内部让 `nice` 退化为
+  /// `count` —— 加载态因此是正常路径, 不是骨架兜底。
+  @protected
+  @override
+  ({List<double> dxs, List<double> dys}) paintGridLines(Canvas canvas, Size size) {
+    final vertical = indicator.verticalGrid;
+    // 产出与绘制分开: `line == null` 只表示主区自己不画, 位置照样要返回 —— 副区可能仍想按
+    // 同一位置画, 那时对齐才不必依赖「两处配一样」的约定。横线同理: 线关掉了, 刻度文本仍要
+    // 按同一批位置摆。
+    final dxs = resolveVerticalDxs(vertical.mode);
+    paintVerticalGridLines(canvas, dxs: dxs, line: vertical.line);
+
+    final horizontal = indicator.horizontalGrid;
+    final dys = resolveHorizontalDys(horizontal.mode);
+    paintHorizontalGridLines(canvas, dys: dys, line: horizontal.line);
+
+    return (dxs: dxs, dys: dys);
+  }
 }
 
 /// 时间轴指标绘制对象
@@ -358,6 +412,54 @@ final class MainPaintObject<T extends MainPaintObjectIndicator> extends PaintObj
   }
 
   late final SortableHashSet<PaintObject> children;
+
+  /// 本帧主区竖线的 dx 序列, canvas 坐标; 空表示主区未产出竖线。
+  ///
+  /// 由 [MainPaintDelegateExt.doPaintGridLines] 写入, 经 [PaintContext.gridVerticalDxs]
+  /// 只读暴露给副区指标对齐。写入口只有本类 —— 它是框架内部的 `final class`, 宿主绕不过
+  /// 蜡烛去改主区的竖线位置。
+  List<double> _gridVerticalDxs = const [];
+
+  /// 本帧主区竖线的 dx 序列, 供副区指标对齐; 空表示主区未产出竖线。
+  List<double> get gridVerticalDxs => _gridVerticalDxs;
+
+  // ---- Zoom 价格区间（Y 轴由用户接管）----
+
+  /// 缩放态下的价格区间; null 表示由可见数据自动适配。
+  ///
+  /// 一经设定, 可见区间变化(平移、蜡烛宽度缩放)不重算它, 只有显式复位才交还自动模式。
+  /// 权威状态是 [PaintContext.isChartZooming], 本字段是它的数据载体, 两者同置同清。
+  ///
+  /// combine 子对象通过 [minMax] getter 代理主区, 天然读到本字段;
+  /// [PaintMode.alone] 的子对象拥有独立坐标体系, 不受影响。
+  MinMax? _zoomMinMax;
+
+  /// 是否已有缩放区间, 即用户是否已接管 Y 轴。
+  bool get hasZoomMinMax => _zoomMinMax != null;
+
+  /// 设置缩放区间, 进入用户接管 Y 轴的状态。
+  void setZoomMinMax(MinMax val) {
+    _zoomMinMax = val;
+    _smoothMinMax = null;
+    _dyFactor = null;
+  }
+
+  /// 清除缩放区间, 交还给可见数据自动适配。
+  ///
+  /// 同时清 [_minMax]: 缩放态下它未被维护, 留着会让下一帧的早退分支拿到过期区间。
+  void clearZoomMinMax() {
+    if (_zoomMinMax == null) return;
+    _zoomMinMax = null;
+    _minMax = null;
+    _smoothMinMax = null;
+    _dyFactor = null;
+  }
+
+  @override
+  MinMax get minMax {
+    if (_zoomMinMax != null) return _zoomMinMax!;
+    return super.minMax;
+  }
 
   /// 参与绘制的子对象，按 zIndex 升序（视觉自下而上）。
   ///
@@ -414,6 +516,7 @@ final class MainPaintObject<T extends MainPaintObjectIndicator> extends PaintObj
 
   @override
   void didChangeTheme() {
+    super.didChangeTheme();
     for (final object in children) {
       object.didChangeTheme();
     }

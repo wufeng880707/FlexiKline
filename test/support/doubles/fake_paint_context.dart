@@ -107,8 +107,10 @@ class FakePaintContext implements PaintContext {
   @override
   Rect get canvasRect => Rect.zero;
 
+  /// 由测试驱动的主区区域；默认 [Rect.zero]，需要非零 `chartRect.height`（例如断言
+  /// `dyFactor`）的测试自行赋值。
   @override
-  Rect get mainRect => Rect.zero;
+  Rect mainRect = Rect.zero;
 
   @override
   Rect get subRect => Rect.zero;
@@ -118,6 +120,10 @@ class FakePaintContext implements PaintContext {
 
   @override
   Rect get chartZoomSlideBarRect => Rect.zero;
+
+  /// 由测试驱动的主区竖线位置；默认空，验证副区对齐的测试自行赋值。
+  @override
+  List<double> gridVerticalDxs = const [];
 
   @override
   double calculatePaneTop(int slot) => 0;
@@ -133,9 +139,6 @@ class FakePaintContext implements PaintContext {
 
   @override
   void requestReleasePaintObject(PaintObject object) {}
-
-  @override
-  void reportChartZoomSlideBarRect(Rect rect) {}
 
   @override
   int? getComputedDataIndex(ComputedIndicatorKey key) => null;

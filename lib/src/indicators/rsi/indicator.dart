@@ -45,7 +45,7 @@ class _RSICalculator extends ComputedIndicatorCalculator<RSIIndicator> with RsiD
 }
 
 class RSIPaintObject<T extends RSIIndicator> extends ComputedPaintObject<T>
-    with RsiDataMixin, PaintYAxisTicksMixin, PaintYAxisTicksOnCrossMixin {
+    with RsiDataMixin, PaintGridTicksMixin, PaintYAxisTicksOnCrossMixin {
   RSIPaintObject();
 
   @override
@@ -68,8 +68,7 @@ class RSIPaintObject<T extends RSIIndicator> extends ComputedPaintObject<T>
     if (settingConfig.showYAxisTick) {
       paintYAxisTicks(
         canvas,
-        size,
-        tickCount: indicator.tickCount,
+        dys: resolveHorizontalDys(GridTickMode.count(indicator.tickCount)),
         precision: indicator.calcParam.display.precision,
       );
     }

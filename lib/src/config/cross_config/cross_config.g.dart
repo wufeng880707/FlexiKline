@@ -54,8 +54,7 @@ class _$CrossConfigCWProxyImpl implements _$CrossConfigCWProxy {
   CrossConfig crosshair(LineConfig crosshair) => this(crosshair: crosshair);
 
   @override
-  CrossConfig crosspoint(PointConfig crosspoint) =>
-      this(crosspoint: crosspoint);
+  CrossConfig crosspoint(PointConfig crosspoint) => this(crosspoint: crosspoint);
 
   @override
   CrossConfig ticksText(TextAreaConfig ticksText) => this(ticksText: ticksText);
@@ -64,16 +63,13 @@ class _$CrossConfigCWProxyImpl implements _$CrossConfigCWProxy {
   CrossConfig spacing(double spacing) => this(spacing: spacing);
 
   @override
-  CrossConfig showLatestTipsInBlank(bool showLatestTipsInBlank) =>
-      this(showLatestTipsInBlank: showLatestTipsInBlank);
+  CrossConfig showLatestTipsInBlank(bool showLatestTipsInBlank) => this(showLatestTipsInBlank: showLatestTipsInBlank);
 
   @override
-  CrossConfig moveByCandleInBlank(bool moveByCandleInBlank) =>
-      this(moveByCandleInBlank: moveByCandleInBlank);
+  CrossConfig moveByCandleInBlank(bool moveByCandleInBlank) => this(moveByCandleInBlank: moveByCandleInBlank);
 
   @override
-  CrossConfig tooltipConfig(TooltipConfig tooltipConfig) =>
-      this(tooltipConfig: tooltipConfig);
+  CrossConfig tooltipConfig(TooltipConfig tooltipConfig) => this(tooltipConfig: tooltipConfig);
 
   @override
 
@@ -114,11 +110,10 @@ class _$CrossConfigCWProxyImpl implements _$CrossConfigCWProxy {
           ? _value.spacing
           // ignore: cast_nullable_to_non_nullable
           : spacing as double,
-      showLatestTipsInBlank:
-          showLatestTipsInBlank == const $CopyWithPlaceholder()
-              ? _value.showLatestTipsInBlank
-              // ignore: cast_nullable_to_non_nullable
-              : showLatestTipsInBlank as bool,
+      showLatestTipsInBlank: showLatestTipsInBlank == const $CopyWithPlaceholder()
+          ? _value.showLatestTipsInBlank
+          // ignore: cast_nullable_to_non_nullable
+          : showLatestTipsInBlank as bool,
       moveByCandleInBlank: moveByCandleInBlank == const $CopyWithPlaceholder()
           ? _value.moveByCandleInBlank
           // ignore: cast_nullable_to_non_nullable
@@ -145,19 +140,14 @@ CrossConfig _$CrossConfigFromJson(Map<String, dynamic> json) => CrossConfig(
       enable: json['enable'] as bool? ?? true,
       crosshair: json['crosshair'] == null
           ? const LineConfig(
-              paint: PaintConfig(strokeWidth: defaultAuxiliaryLineWidth),
-              type: LineType.dashed,
-              dashes: [3, 3])
+              paint: PaintConfig(strokeWidth: defaultAuxiliaryLineWidth), type: LineType.dashed, dashes: [3, 3])
           : LineConfig.fromJson(json['crosshair'] as Map<String, dynamic>),
       crosspoint: json['crosspoint'] == null
-          ? const PointConfig(radius: 2, width: 0, borderWidth: 3)
+          ? const PointConfig(radius: 2, width: 0, borderWidth: 3, borderOpacity: 0.2)
           : PointConfig.fromJson(json['crosspoint'] as Map<String, dynamic>),
       ticksText: json['ticksText'] == null
           ? const TextAreaConfig(
-              style: TextStyle(
-                  fontSize: defaultTextSize,
-                  fontWeight: FontWeight.normal,
-                  height: defaultTipsTextHeight),
+              style: TextStyle(fontSize: defaultTextSize, fontWeight: FontWeight.normal, height: defaultTipsTextHeight),
               padding: EdgeInsets.all(2),
               border: defaultBorderSide,
               borderRadius: BorderRadius.all(Radius.circular(2)),
@@ -172,16 +162,12 @@ CrossConfig _$CrossConfigFromJson(Map<String, dynamic> json) => CrossConfig(
               margin: EdgeInsets.only(left: 15, right: 65, top: 10),
               padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
               radius: BorderRadius.all(Radius.circular(6)),
-              style: TextStyle(
-                  fontSize: defaultTextSize,
-                  overflow: TextOverflow.ellipsis,
-                  height: defaultMultiTextHeight))
-          : TooltipConfig.fromJson(
-              json['tooltipConfig'] as Map<String, dynamic>),
+              style:
+                  TextStyle(fontSize: defaultTextSize, overflow: TextOverflow.ellipsis, height: defaultMultiTextHeight))
+          : TooltipConfig.fromJson(json['tooltipConfig'] as Map<String, dynamic>),
     );
 
-Map<String, dynamic> _$CrossConfigToJson(CrossConfig instance) =>
-    <String, dynamic>{
+Map<String, dynamic> _$CrossConfigToJson(CrossConfig instance) => <String, dynamic>{
       'enable': instance.enable,
       'crosshair': instance.crosshair.toJson(),
       'crosspoint': instance.crosspoint.toJson(),

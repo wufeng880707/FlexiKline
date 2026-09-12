@@ -58,7 +58,7 @@ class _AVLCalculator extends ComputedIndicatorCalculator<AVLIndicator> with AvlD
 }
 
 class AVLPaintObject<T extends AVLIndicator> extends ComputedPaintObject<T>
-    with AvlDataMixin, PaintYAxisTicksMixin, PaintYAxisTicksOnCrossMixin {
+    with AvlDataMixin, PaintGridTicksMixin, PaintYAxisTicksOnCrossMixin {
   AVLPaintObject();
 
   bool? _isInsub;
@@ -91,8 +91,7 @@ class AVLPaintObject<T extends AVLIndicator> extends ComputedPaintObject<T>
     if (isInSub && settingConfig.showYAxisTick) {
       paintYAxisTicks(
         canvas,
-        size,
-        tickCount: indicator.tickCount,
+        dys: resolveHorizontalDys(GridTickMode.count(indicator.tickCount)),
         precision: klineData.precision,
       );
     }

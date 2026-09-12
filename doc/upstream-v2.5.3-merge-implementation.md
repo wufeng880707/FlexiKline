@@ -453,14 +453,14 @@ flutter test test/repo/okx_ws_test.dart
 | 阶段 | 状态 | 记录 |
 | --- | --- | --- |
 | 阶段 0：备份与基线记录 | 已完成 | 文档提交 `86c4e1f`；工作区干净；创建备份分支 `backup/dev1-before-upstream-v2.5.3-20260912-231932`；当前 HEAD `86c4e1f`，upstream `d78fdab`，merge-base `64033e2` |
-| 阶段 1：执行 upstream 合并 | 未开始 | - |
-| 阶段 2：框架层冲突 | 未开始 | - |
-| 阶段 3：BusinessOverlay 迁移 | 未开始 | - |
-| 阶段 4：Widget/example 迁移 | 未开始 | - |
-| 阶段 5：生成代码和静态检查 | 未开始 | - |
-| 阶段 6：测试验证 | 未开始 | - |
-| 阶段 7：模拟器验证 | 未开始 | - |
-| 阶段 8：提交 | 未开始 | - |
+| 阶段 1：执行 upstream 合并 | 已完成 | 执行 `git merge --no-ff refs/remotes/upstream/main`，合并停在冲突态；实际冲突文件 15 个：`README.md`、`lib/src/core/binding_base.dart`、`lib/src/core/chart.dart`、`lib/src/core/grid.dart`、`lib/src/framework/chart/object_helper.dart`、`lib/src/framework/draw/model.dart`、`lib/src/indicators/candle/candle.g.dart`、`lib/src/indicators/candle/indicator.dart`、`lib/src/view/flexi_kline_widget.dart`、`lib/src/view/non_touch_gesture_detector.dart`、`lib/src/view/touch_gesture_detector.dart`、`lib/src/view/touch_gesture_owner.dart`、`pubspec.yaml`、`test/utils/algorithm_test.dart`、`test/utils/vector_test.dart` |
+| 阶段 2：框架层冲突 | 已完成 | 核心冲突以 upstream v2.5.3 为基线手工迁移；删除 `GestureData` 模型；保留 `markRepaintBusinessOverlayGeometry` 扩展点；`BusinessOverlayBinding` 改为 `Offset` / `delta` API；`SettingBinding.updateIndicators` 修复 computed slot 收缩同步 |
+| 阶段 3：BusinessOverlay 迁移 | 已完成 | `touch_gesture_owner` / `non_touch_gesture_owner` 接入 `businessOverlay` 归属；tap 和 drag 分别接入 touch / non-touch detector；`FlexiKlineWidget` 恢复独立 `BusinessOverlayLayer`；图表平移、惯性收尾、Y 轴缩放、layout/config sync 均触发业务 overlay 几何刷新 |
+| 阶段 4：Widget/example 迁移 | 已完成 | Bit / OK / Demo / Accurate / Landscape 页面全部迁移到新 `FlexiKlineWidget(candle, time, mainIndicators, subIndicators)` API；`mainBackgroundView` / `mainForegroundViewBuilder` 迁移为 builder；配置字段 `isManualSetZoomRect` 迁移为 `useCustomZoomRect` |
+| 阶段 5：生成代码和静态检查 | 已完成 | 执行 `dart format`；`flutter analyze --no-pub` 通过；`example/flutter analyze --no-pub` 通过；`git diff --check` 通过；源码无冲突标记 |
+| 阶段 6：测试验证 | 已完成 | 关键测试 `business_overlay_test`、`controller_computed_slot_capacity_test`、`touch_gesture_owner_test`、`non_touch_gesture_owner_test` 通过；宽回归 `flutter test test/core test/framework test/widget test/view test/model test/utils test/extension --concurrency=1` 通过，1112 个用例全部通过；example 测试 `okx_ws_test.dart` 和 `widget_test.dart` 通过 |
+| 阶段 7：模拟器/平台构建验证 | 已完成 | `example/flutter build apk --debug` 通过，产物 `build/app/outputs/flutter-apk/app-debug.apk`；`example/flutter build ios --simulator --no-codesign` 通过，产物 `build/ios/iphonesimulator/Runner.app`；未执行人工模拟器点击/滑动验收 |
+| 阶段 8：提交 | 已完成 | 合并提交已完成，提交信息为 `Merge upstream v2.5.3 into dev1`；最终提交号以当前 `HEAD` 为准 |
 
 ## 8. 风险清单
 

@@ -93,21 +93,15 @@ extension $LineConfigCopyWith on LineConfig {
 // **************************************************************************
 
 LineConfig _$LineConfigFromJson(Map<String, dynamic> json) => LineConfig(
-      type: json['type'] == null
-          ? LineType.solid
-          : const LineTypeConverter().fromJson(json['type'] as String),
+      type: json['type'] == null ? LineType.solid : const LineTypeConverter().fromJson(json['type'] as String),
       length: (json['length'] as num?)?.toDouble(),
-      dashes: (json['dashes'] as List<dynamic>?)
-              ?.map((e) => (e as num).toDouble())
-              .toList() ??
-          const [3, 3],
+      dashes: (json['dashes'] as List<dynamic>?)?.map((e) => (e as num).toDouble()).toList() ?? const [3, 3],
       paint: json['paint'] == null
           ? const PaintConfig(strokeWidth: defaultAuxiliaryLineWidth)
           : PaintConfig.fromJson(json['paint'] as Map<String, dynamic>),
     );
 
-Map<String, dynamic> _$LineConfigToJson(LineConfig instance) =>
-    <String, dynamic>{
+Map<String, dynamic> _$LineConfigToJson(LineConfig instance) => <String, dynamic>{
       'type': const LineTypeConverter().toJson(instance.type),
       if (instance.length case final value?) 'length': value,
       'dashes': instance.dashes,

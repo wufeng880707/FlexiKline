@@ -49,7 +49,7 @@ class _BOLLCalculator extends ComputedIndicatorCalculator<BOLLIndicator> with Bo
 }
 
 class BOLLPaintObject<T extends BOLLIndicator> extends ComputedPaintObject<T>
-    with BollDataMixin, PaintYAxisTicksMixin, PaintYAxisTicksOnCrossMixin {
+    with BollDataMixin, PaintGridTicksMixin, PaintYAxisTicksOnCrossMixin {
   BOLLPaintObject();
 
   bool? _isInsub;
@@ -82,8 +82,7 @@ class BOLLPaintObject<T extends BOLLIndicator> extends ComputedPaintObject<T>
     if (isInSub && settingConfig.showYAxisTick) {
       paintYAxisTicks(
         canvas,
-        size,
-        tickCount: indicator.tickCount,
+        dys: resolveHorizontalDys(GridTickMode.count(indicator.tickCount)),
         precision: indicator.calcParam.display.precision,
       );
     }

@@ -104,8 +104,7 @@ extension $PaintConfigCopyWith on PaintConfig {
 // **************************************************************************
 
 PaintConfig _$PaintConfigFromJson(Map<String, dynamic> json) => PaintConfig(
-      color: _$JsonConverterFromJson<String, Color>(
-          json['color'], const ColorConverter().fromJson),
+      color: _$JsonConverterFromJson<String, Color>(json['color'], const ColorConverter().fromJson),
       strokeWidth: (json['strokeWidth'] as num?)?.toDouble() ?? 0,
       style: json['style'] == null
           ? PaintingStyle.stroke
@@ -116,11 +115,8 @@ PaintConfig _$PaintConfigFromJson(Map<String, dynamic> json) => PaintConfig(
       isAntiAlias: json['isAntiAlias'] as bool? ?? true,
     );
 
-Map<String, dynamic> _$PaintConfigToJson(PaintConfig instance) =>
-    <String, dynamic>{
-      if (_$JsonConverterToJson<String, Color>(
-              instance.color, const ColorConverter().toJson)
-          case final value?)
+Map<String, dynamic> _$PaintConfigToJson(PaintConfig instance) => <String, dynamic>{
+      if (_$JsonConverterToJson<String, Color>(instance.color, const ColorConverter().toJson) case final value?)
         'color': value,
       'strokeWidth': instance.strokeWidth,
       'style': const PaintingStyleConverter().toJson(instance.style),

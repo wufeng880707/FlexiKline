@@ -72,27 +72,6 @@ mixin SettingBinding on KlineBindingBase {
     _subIndicatorHeightsNotifier.value = getSubIndicatorHeights().toList(growable: false);
   }
 
-  List<double> _subPaneTops = const [];
-  bool _subPaneTopsDirty = true;
-
-  void _markSubPaneLayoutChanged() {
-    _subPaneTopsDirty = true;
-  }
-
-  List<double> _ensureSubPaneTops() {
-    if (!_subPaneTopsDirty) return _subPaneTops;
-
-    final tops = <double>[];
-    double top = 0;
-    for (final object in subPaintObjects) {
-      tops.add(top);
-      top += object.height;
-    }
-    _subPaneTops = List.unmodifiable(tops);
-    _subPaneTopsDirty = false;
-    return _subPaneTops;
-  }
-
   /// 图表画布区域变化 listenable。
   late final FlexiStateNotifier<Rect> _canvasRectNotifier;
   ValueListenable<Rect> get canvasRectListenable {
@@ -135,8 +114,8 @@ mixin SettingBinding on KlineBindingBase {
     return Rect.fromLTRB(
       mainRect.left,
       mainRect.top,
-      mainRect.right,
-      mainRect.bottom + subRectHeight,
+      mainRect.width,
+      mainRect.height + subRectHeight,
     );
   }
 
@@ -169,15 +148,6 @@ mixin SettingBinding on KlineBindingBase {
     return timePaintObject.drawableRect;
   }
 
-  /// 缩放过程中按主区高度比例调整 padding。
-  EdgeInsets? _zoomMainPaddingByScale(double scale) {
-    if (!isChartZooming || scale == 1) return null;
-    return mainPadding.copyWith(
-      top: mainPadding.top * scale,
-      bottom: mainPadding.bottom * scale,
-    );
-  }
-
   /// 当前 fixed 画布的最小合法尺寸。
   Size get _minFixedCanvasSize {
     double subMinHeight = 0;
@@ -205,10 +175,7 @@ mixin SettingBinding on KlineBindingBase {
 
     final size = mainRect.size;
     if (size.equals(mainSize)) return false;
-    return mainPaintObject.doUpdateLayout(
-      size: size,
-      padding: _zoomMainPaddingByScale(size.height / mainSize.height),
-    );
+    return mainPaintObject.doUpdateLayout(size: size);
   }
 
   /// fixed 画布是否能容纳当前已激活指标。
@@ -237,15 +204,9 @@ mixin SettingBinding on KlineBindingBase {
 
   /// 通知画布变化并触发相关图层重绘。
   void _notifyCanvasSizeChanged({bool force = false}) {
-    _markSubPaneLayoutChanged();
     _syncMainSizeToConfig();
-    final nextCanvasRect = canvasRect;
-    final canvasChanged = _canvasRectNotifier.value != nextCanvasRect;
-    if (canvasChanged) {
-      _canvasRectNotifier.value = nextCanvasRect;
-    } else if (force && !isFixedLayoutMode) {
-      _canvasRectNotifier.notifyListeners();
-    }
+    _canvasRectNotifier.value = canvasRect;
+    if (force) _canvasRectNotifier.notifyListeners();
     markRepaintChart(reset: force);
     markRepaintCross();
     markRepaintGrid();
@@ -269,10 +230,7 @@ mixin SettingBinding on KlineBindingBase {
       return true;
     }
     if (size.equals(mainSize)) return false;
-    final changed = mainPaintObject.doUpdateLayout(
-      size: size,
-      padding: _zoomMainPaddingByScale(size.height / mainSize.height),
-    );
+    final changed = mainPaintObject.doUpdateLayout(size: size);
     if (restore && !isFixedLayoutMode) {
       _paintObjectManager.restoreHeight();
     }
@@ -311,16 +269,6 @@ mixin SettingBinding on KlineBindingBase {
     if (!fixedSize.isFinite) return false;
     if (!_canApplyFixedSize(fixedSize)) return false;
 
-    // mount 前没有 mainPaintObject，不能同步 adapt 尺寸；这里只记录
-    // fixed 目标尺寸，首次 mount/initState 时再完成真实布局。
-    if (!isMounted) {
-      _fixedSize = fixedSize;
-      if (layoutMode != FlexiLayoutMode.fixed) {
-        _layoutModeNotifier.value = FlexiLayoutMode.fixed;
-      }
-      return true;
-    }
-
     if (layoutMode == FlexiLayoutMode.fixed) {
       // fixed 内只更新尺寸，不切换模式。
       if (fixedSize.equals(_fixedSize)) return true;
@@ -331,6 +279,9 @@ mixin SettingBinding on KlineBindingBase {
       _fixedSize = fixedSize;
       _layoutModeNotifier.value = FlexiLayoutMode.fixed;
     }
+
+    // mount 前只记录 fixedSize，首次布局在 initState/build 约束驱动时完成。
+    if (!isMounted) return true;
 
     final changed = _layoutFixedGeometry();
     _notifyCanvasSizeChanged(force: changed);
@@ -388,11 +339,8 @@ mixin SettingBinding on KlineBindingBase {
     );
   }
 
-  /// 主区当前 padding。
+  /// 主区 padding（声明值）。
   EdgeInsets get mainPadding => mainPaintObject.padding;
-
-  /// 主区原始 padding。
-  EdgeInsets get mainOriginPadding => mainPaintObject.indicator.padding;
 
   /// 主图区域。
   Rect get mainChartRect => mainPaintObject.chartRect;
@@ -423,11 +371,27 @@ mixin SettingBinding on KlineBindingBase {
     return mainChartWidth * settingConfig.minPaintBlankRate.clamp(0, 0.9);
   }
 
-  /// 最小蜡烛宽度[1, 50]
-  double get candleMinWidth => settingConfig.candleMinWidth;
+  /// 最小蜡烛宽度, 不小于 1。
+  ///
+  /// 下界不是风格约束: 触摸端缩放是加法, 归零会让 [candleWidth] 精确落到 0, 而未配
+  /// [SettingConfig.candleFixedSpacing] 时间距按宽度派生也一起归零, [candleActualWidth]
+  /// 于是为 0, 按宽度推算蜡烛数量的循环不再收敛(实测 StackOverflowError)。
+  double get candleMinWidth => math.max(1, settingConfig.candleMinWidth);
 
-  /// 最大蜡烛宽度[1, 50]
+  /// 最大蜡烛宽度, 不小于 [candleMinWidth]。
+  ///
+  /// 不设上界: 过宽只是不好看, 不会算错, 而硬性上界会悄悄改掉宿主已经在用的取值。
   double get candleMaxWidth => math.max(candleMinWidth, settingConfig.candleMaxWidth);
+
+  /// Y 轴缩放可达跨度倍率的下界, 夹在 (0, 1]。
+  ///
+  /// 与 [candleMinWidth] / [candleMaxWidth] 同源: [SettingConfig] 是 const 构造、原样存值,
+  /// 越界修正统一放在这里。少了这层, `minZoomSpanRatio > 1` 会让下界高于起点, 「缩小」手势
+  /// 反而放大视野。
+  double get minZoomSpanRatio => settingConfig.minZoomSpanRatio.clamp(1e-6, 1);
+
+  /// Y 轴缩放可达跨度倍率的上界, 夹在 [1, 1e6]。两端各自单侧夹取即保证 `min <= 1 <= max`。
+  double get maxZoomSpanRatio => settingConfig.maxZoomSpanRatio.clamp(1, 1e6);
 
   /// 单根蜡烛宽度，限制在 [candleMinWidth] ~ [candleMaxWidth]。
   @override
@@ -435,6 +399,7 @@ mixin SettingBinding on KlineBindingBase {
   void _setCandleWidth(double width, {bool sync = false}) {
     _candleWidth = width;
     if (!settingConfig.isFixedCandleSpacing) _candleSpacing = null;
+    markRepaintBusinessOverlayGeometry();
     if (sync) {
       settingConfig = settingConfig.copyWith(
         candleWidth: width.clamp(candleMinWidth, candleMaxWidth),
@@ -449,15 +414,11 @@ mixin SettingBinding on KlineBindingBase {
       return settingConfig.candleFixedSpacing!;
     }
     if (_candleSpacing != null && _candleSpacing! > 0) return _candleSpacing!;
-    // 先赋原始值：clamp 的上界 candleWidthHalf 会递归调用本 getter，
-    // 依赖 _candleSpacing 已赋值时提前返回。
     _candleSpacing = candleWidth / settingConfig.spacingCandleParts;
-    _candleSpacing = _candleSpacing!
-        .clamp(
-          candleMinWidth,
-          math.max(candleMinWidth, candleWidthHalf),
-        )
-        .toDouble();
+    _candleSpacing!.clamp(
+      candleMinWidth,
+      math.max(candleMinWidth, candleWidthHalf),
+    );
     return _candleSpacing!;
   }
 
@@ -473,7 +434,6 @@ mixin SettingBinding on KlineBindingBase {
   int get maxCandleCount => (mainChartWidth / candleActualWidth).ceil();
 
   /// PaintObject 已创建且 Controller 处于 mounted。
-  @override
   bool get isMounted => _paintObjectManager.isInitialized && _lifecycleNotifier.value.isMounted;
 
   /// 主区已注册指标 key；默认过滤 External 业务指标，[includeExternal]=true 则全返回。
@@ -506,9 +466,14 @@ mixin SettingBinding on KlineBindingBase {
 
   @override
   double calculatePaneTop(int paneIndex) {
-    final tops = _ensureSubPaneTops();
-    if (paneIndex < 0 || paneIndex >= tops.length) return 0;
-    return tops[paneIndex];
+    double top = 0;
+    final list = subPaintObjects.toList(growable: false);
+    if (paneIndex >= 0 && paneIndex < list.length) {
+      for (int i = 0; i < paneIndex; i++) {
+        top += list[i].height;
+      }
+    }
+    return top;
   }
 
   // Indicator 操作
@@ -553,20 +518,16 @@ mixin SettingBinding on KlineBindingBase {
       newSubIndicators: newSubIndicators,
       context: this,
     );
-    final capacityChanged = computedDataCapacity != oldComputedDataCapacity;
+    final capacityGrew = computedDataCapacity > oldComputedDataCapacity;
     var invalidatedAll = false;
-    if (capacityChanged) {
+    if (capacityGrew || indicatorChanges.slotLayoutChanged) {
       syncComputedSlotCapacity();
-      invalidatedAll = true;
-    } else if (indicatorChanges.slotLayoutChanged) {
-      evictInactiveKlineDataCache();
-      _pipelineHost.invalidateAll();
       invalidatedAll = true;
     }
     if (!invalidatedAll && indicatorChanges.recompute.isNotEmpty) {
       for (final key in indicatorChanges.recompute) {
         final calculator = _paintObjectManager.getCalculator(key);
-        if (calculator != null) _pipelineHost.recompute(calculator);
+        if (calculator != null) _pipeline.recompute(calculator);
       }
       evictInactiveKlineDataCache();
     }
@@ -600,7 +561,7 @@ mixin SettingBinding on KlineBindingBase {
       final calculator = _paintObjectManager.getCalculator(key);
       if (calculator != null) {
         evictInactiveKlineDataCache();
-        _pipelineHost.recompute(calculator);
+        _pipeline.recompute(calculator);
       }
     }
     markRepaintChart(reset: true);
@@ -634,7 +595,7 @@ mixin SettingBinding on KlineBindingBase {
       final calculator = _paintObjectManager.getCalculator(key);
       if (calculator != null) {
         evictInactiveKlineDataCache();
-        _pipelineHost.recompute(calculator);
+        _pipeline.recompute(calculator);
       }
     }
     _onSubIndicatorsChanged();
@@ -654,34 +615,29 @@ mixin SettingBinding on KlineBindingBase {
   }
 
   // Config
+  //
+  // 两个入口不是一对逆操作: [storeFlexiKlineConfig] 管耐久性(写存储, 扛进程退出),
+  // [syncFlexiKlineConfig] 管一致性(追平运行时, 未必读存储)。绘制 overlay 的耐久性
+  // 不属于任何一个 —— 它由 `DrawBinding` 在每次改动结束时写穿。
 
-  /// 重新载入配置并追平运行时。
+  /// 追平本 Controller 的运行时到当前配置, 用于横竖屏/多 K 线同页等多入口场景。
   ///
-  /// 用于横竖屏、多 K 线同页等多入口场景：对侧改完后，本侧调用一次即可追平。
+  /// 只处理配置无法自动生效的状态: setting 字段快照与激活集合差异。不传 [config] 时
+  /// 向 [IConfiguration.getFlexiKlineConfig] 取; 该实现返回新实例的话, 对侧须先
+  /// [storeFlexiKlineConfig] 本侧才读得到 —— 返回共享实例时全程不读存储, 这也是本方法
+  /// 不叫 `reload` 的原因。
   ///
-  /// 只处理配置无法自动生效的两类状态：对 [settingConfig] 的字段快照，以及配置激活
-  /// 集合与绘制树的差异。setting/gesture/grid/cross/draw 五个 getter 直取配置，无需
-  /// 搬运；主区尺寸是窗口局部状态，不在此回灌。
-  ///
-  /// 依赖 [IConfiguration.getFlexiKlineConfig] 的语义：返回新实例时，对侧必须先
-  /// [storeFlexiKlineConfig] 落盘，本次 reload 才能读到其变更。
-  ///
-  /// 本方法不发出配置变更通知：调用方即变更的发起方，若持有依赖激活集合的状态镜像
-  /// （如指标栏选中态），应在调用后自行刷新。
-  ///
-  /// K 线数据与 spec 切换由 `switchKlineData` 负责；绘制图形列表不在此范围。
-  ///
-  /// 注意：本方法不是纯读——副区差异非空时会经 `_onSubIndicatorsChanged` 把本窗口
-  /// 当前主区尺寸同步进配置（adapt 下的既有行为）。共享配置时这等于把本侧尺寸推给对侧，
-  /// 但对侧运行时不受影响（各持自己的 indicator 副本）。
-  void reloadFlexiKlineConfig([FlexiKlineConfig? config]) {
-    final diff = _paintObjectManager.reloadFlexiKlineConfig(config);
+  /// 不发通知(与 [showMainIndicator] 等一致), 调用方应自行刷新依赖激活集合的状态。
+  /// 绘制 overlay 走独立存储键, 由 `DrawBinding` 的覆写追平。
+  @mustCallSuper
+  void syncFlexiKlineConfig([FlexiKlineConfig? config]) {
+    final diff = _paintObjectManager.syncFlexiKlineConfig(config);
 
     // _candleWidth / _candleSpacing 是 init() 对 settingConfig 的字段快照，须重设。
     // sync: false —— 只读入配置，不反向写回。
     _setCandleWidth(settingConfig.candleWidth.clamp(candleMinWidth, candleMaxWidth));
     // 蜡烛宽度与 minPaintBlankRate 都可能随新配置变化，两者都会收缩绘制偏移的
-    // 取值区间。这里不做 onChartScale 那样的视口补偿（reload 的语义是追平配置，
+    // 取值区间。这里不做 onChartScale 那样的视口补偿（本方法的语义是追平配置，
     // 不是保持视口），但必须把当前偏移约束回合法区间。
     if (isMounted) constrainPaintDxOffset();
 
@@ -702,28 +658,26 @@ mixin SettingBinding on KlineBindingBase {
     markRepaintChart(reset: true);
     markRepaintCross();
     markRepaintDraw();
+    markRepaintBusinessOverlayGeometry();
   }
 
-  /// 保存当前 FlexiKline 配置。
-  @override
-  void storeFlexiKlineConfig({
-    bool storeDrawOverlays = true,
-  }) {
+  /// 把当前 [FlexiKlineConfig] 交给 [IConfiguration] 落盘。
+  ///
+  /// 框架不代为决定时机: 既不在 `dispose` 也不在 `onThemeChanged` 自动调用。
+  /// 多个 Controller 共享一份配置时, 应只由配置拥有者一侧落盘。
+  ///
+  /// 不含绘制 overlay —— 它已写穿落盘, 不依赖本方法被调用。
+  void storeFlexiKlineConfig() {
     _paintObjectManager.storeFlexiKlineConfig();
-    if (storeDrawOverlays && drawConfig.enable) {
-      _drawObjectManager.storeDrawOverlaysConfig();
-    }
   }
 
   /// SettingConfig
   @override
   SettingConfig get settingConfig => flexiKlineConfig.setting;
   set settingConfig(SettingConfig config) {
-    if (_isSameConfig(flexiKlineConfig.setting, config, (value) => value.toJson())) return;
     flexiKlineConfig.setting = config;
     markRepaintChart();
     markRepaintCross();
-    markRepaintBusinessOverlayGeometry();
   }
 
   void updateSettingConfig(FlexiUpdater<SettingConfig> builder) {
@@ -734,7 +688,6 @@ mixin SettingBinding on KlineBindingBase {
   @override
   GestureConfig get gestureConfig => flexiKlineConfig.gesture;
   set gestureConfig(GestureConfig config) {
-    if (_isSameConfig(flexiKlineConfig.gesture, config, (value) => value.toJson())) return;
     flexiKlineConfig.gesture = config;
     markRepaintChart();
     markRepaintCross();
@@ -748,7 +701,6 @@ mixin SettingBinding on KlineBindingBase {
   @override
   GridConfig get gridConfig => flexiKlineConfig.grid;
   set gridConfig(GridConfig config) {
-    if (_isSameConfig(flexiKlineConfig.grid, config, (value) => value.toJson())) return;
     flexiKlineConfig.grid = config;
     markRepaintChart();
     markRepaintCross();
@@ -763,7 +715,6 @@ mixin SettingBinding on KlineBindingBase {
   @override
   CrossConfig get crossConfig => flexiKlineConfig.cross;
   set crossConfig(CrossConfig config) {
-    if (_isSameConfig(flexiKlineConfig.cross, config, (value) => value.toJson())) return;
     flexiKlineConfig.cross = config;
     markRepaintChart();
     markRepaintCross();
@@ -777,7 +728,6 @@ mixin SettingBinding on KlineBindingBase {
   @override
   DrawConfig get drawConfig => flexiKlineConfig.draw;
   set drawConfig(DrawConfig config) {
-    if (_isSameConfig(flexiKlineConfig.draw, config, (value) => value.toJson())) return;
     flexiKlineConfig.draw = config;
     markRepaintChart();
     markRepaintDraw();
@@ -796,33 +746,4 @@ mixin SettingBinding on KlineBindingBase {
   T getTimeIndicator<T extends TimeBaseIndicator>() {
     return timePaintObject.indicator as T;
   }
-}
-
-bool _isSameConfig<T>(
-  T current,
-  T next,
-  Map<String, dynamic> Function(T value) toJson,
-) {
-  return identical(current, next) || _jsonEquals(toJson(current), toJson(next));
-}
-
-bool _jsonEquals(Object? current, Object? next) {
-  if (identical(current, next)) return true;
-  if (current is Map && next is Map) {
-    if (current.length != next.length) return false;
-    for (final key in current.keys) {
-      if (!next.containsKey(key) || !_jsonEquals(current[key], next[key])) {
-        return false;
-      }
-    }
-    return true;
-  }
-  if (current is List && next is List) {
-    if (current.length != next.length) return false;
-    for (var i = 0; i < current.length; i++) {
-      if (!_jsonEquals(current[i], next[i])) return false;
-    }
-    return true;
-  }
-  return current == next;
 }

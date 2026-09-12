@@ -29,24 +29,14 @@ extension PaintDelegateExt<T extends Indicator> on PaintObject<T> {
     _tmpHeight = null;
   }
 
-  void setPadding(EdgeInsets padding) {
-    _tmpPadding = padding;
-  }
-
-  /// 更新布布局参数
+  /// 更新布局参数
   bool doUpdateLayout({
     double? height,
-    EdgeInsets? padding,
     bool reset = false,
   }) {
     bool hasChange = reset;
     if (height != null && height > 0 && height != this.height) {
       setHeight(height);
-      hasChange = true;
-    }
-
-    if (padding != null && padding != this.padding) {
-      setPadding(padding);
       hasChange = true;
     }
 
@@ -87,7 +77,22 @@ extension PaintDelegateExt<T extends Indicator> on PaintObject<T> {
     return _minMax;
   }
 
+  /// 框架内部：绘制本对象负责的网格线。
+  ///
+  /// 两个调用点：[doPaintChart] 的第一步，以及编排层的加载态路径——那一趟不走 [doPaintChart]，
+  /// 但网格线不该跟着缺席。
+  ///
+  /// 丢掉返回值：副区解析出的位置无人消费——主区那一趟已是跨 pane 对齐的基准，而各副区的值轴
+  /// 互不通用。指标仍要交出它们，理由见 `IPaintObject.paintGridLines`。
+  void doPaintGridLines(Canvas canvas, Size size) {
+    paintGridLines(canvas, size);
+  }
+
   void doPaintChart(Canvas canvas, Size size) {
+    // 网格线是本 pane 的第一笔: 它必须压在指标图与 tips 之下。收在这里而不是让编排层单独调,
+    // 于是「网格在最下面」由本方法的内部顺序保证, 编排层不必知道网格线的存在。
+    doPaintGridLines(canvas, size);
+
     paint(canvas, size);
 
     if (!context.isCrossing) {
@@ -199,14 +204,9 @@ extension MainPaintDelegateExt<T extends MainPaintObjectIndicator> on MainPaintO
 
   bool doUpdateLayout({
     Size? size,
-    EdgeInsets? padding,
     bool reset = false,
   }) {
     bool hasChange = reset;
-    if (padding != null && padding != this.padding) {
-      setPadding(padding);
-      hasChange = true;
-    }
     if (size != null && size != this.size) {
       setSize(size);
       hasChange = true;
@@ -216,7 +216,6 @@ extension MainPaintDelegateExt<T extends MainPaintObjectIndicator> on MainPaintO
     for (final object in paintableChildren) {
       final childChange = object.doUpdateLayout(
         height: object.paintMode.isCombine ? height : null,
-        padding: object.paintMode.isCombine ? padding : null,
         reset: reset,
       );
       hasChange = hasChange || childChange;
@@ -238,6 +237,17 @@ extension MainPaintDelegateExt<T extends MainPaintObjectIndicator> on MainPaintO
       _dyFactor = null;
     }
 
+    final zoomMinMax = _zoomMinMax;
+    if (zoomMinMax != null) {
+      return _updateVisibleMinMaxInZoom(
+        zoomMinMax,
+        newPaneIndex,
+        start: start,
+        end: end,
+        reset: reset,
+      );
+    }
+
     // 数据范围未变、已有minMax、且平滑已完成时, 跳过重算
     if (!reset && _start == start && _end == end && _minMax != null && _smoothMinMax == null) {
       invalidateDyFactor();
@@ -248,9 +258,6 @@ extension MainPaintDelegateExt<T extends MainPaintObjectIndicator> on MainPaintO
     _end = end;
     _minMax = null;
     for (final object in paintableChildren) {
-      // 平滑活跃时, 子对象的 _minMax 已被 setMinMax(smoothed) 污染为平滑值,
-      // 必须清除以强制重新计算可见区间 MinMax, 否则 smoothMinMax 的收敛目标是错的
-      if (_smoothMinMax != null) object._minMax = null;
       final ret = object.doUpdateVisibleMinMax(
         newPaneIndex,
         start: start,
@@ -264,14 +271,42 @@ extension MainPaintDelegateExt<T extends MainPaintObjectIndicator> on MainPaintO
 
     smoothMinMax(smoothFactor: panSmoothFactor);
 
+    invalidateDyFactor();
+    return _minMax;
+  }
+
+  /// 缩放态下更新可见区间: 子对象照常重算, 但主区不采纳合并结果。
+  ///
+  /// 子对象那一遍不能省, 两个理由:
+  /// 1. [PaintMode.alone] 子对象(如 Volume)拥有独立坐标体系, 其区间既不合并进主区也不被
+  ///    主区覆盖, 必须每帧跟随可见数据自动重算, 否则缩放态平移会让它按过期区间缩放。
+  /// 2. 蜡烛的 [computeVisibleMinMax] 顺带刷新最高/最低价标签所依赖的缓存, 早退会让标签
+  ///    在平移后匹配不到任何蜡烛而消失。
+  ///
+  /// 合并与平滑都跳过: 合并结果本就要丢弃, 平滑见 [smoothMinMax] 的适用边界。
+  MinMax _updateVisibleMinMaxInZoom(
+    MinMax zoomMinMax,
+    int newPaneIndex, {
+    required int start,
+    required int end,
+    required bool reset,
+  }) {
+    _start = start;
+    _end = end;
+    // 缩放态下 _minMax 无意义: 恒为 null, 退出时才由自动路径重建。
+    _minMax = null;
+
     for (final object in paintableChildren) {
-      if (object.paintMode == PaintMode.combine) {
-        object.setMinMax(minMax);
-      }
+      object.doUpdateVisibleMinMax(
+        newPaneIndex,
+        start: start,
+        end: end,
+        reset: reset,
+      );
     }
 
     _dyFactor = null;
-    return _minMax;
+    return zoomMinMax;
   }
 
   /// 是否首先绘制Tips区域
@@ -298,7 +333,32 @@ extension MainPaintDelegateExt<T extends MainPaintObjectIndicator> on MainPaintO
     );
   }
 
-  void doPaintChart(Canvas canvas, Size size) {
+  /// 委托蜡烛绘制主区网格线: 存下竖线 dx 供副区对齐, 交出横线 dy 给刻度文本那一趟。
+  ///
+  /// 两个调用点: [doPaintChart] 的第一步, 以及编排层的加载态路径 —— 那一趟不走 [doPaintChart],
+  /// 但网格线与副区要对齐的 dx 都不该跟着缺席。
+  ///
+  /// 只问 candle: MA / BOLL 一类不参与网格线。也不自己编排 candle 的 resolve 与 paint —— 那会
+  /// 把 `horizontalGrid` / `verticalGrid` 的知识泄漏到容器里, 委托单一入口即可。
+  List<double> doPaintGridLines(Canvas canvas, Size size) {
+    final grid = _candlePaintObject?.paintGridLines(canvas, size);
+    _gridVerticalDxs = grid?.dxs ?? const [];
+    return grid?.dys ?? const [];
+  }
+
+  /// 返回本帧 Y 轴刻度文本的最大宽度, 供编排层定 zoom 滑竿热区的宽度; null 表示这一帧没画。
+  ///
+  /// 网格线与刻度文本夹住整个子对象遍历: 线在所有主区指标之下、文本在其之上。这两步不能收进
+  /// `CandlePaintObject.paint` —— candle 不是最底层(`CandleIndicator` 的 zIndex 是 -1, 而
+  /// `VolumeIndicator` 用 -2, 且宿主能传任意值), 只有在此处编排才与 zIndex 无关。
+  ///
+  /// 本帧刻度位置用局部变量跨过遍历, 不落成帧内字段: 后者要靠「用完置空」的纪律维持, 某帧未走
+  /// 到文本那一趟就会留下上一帧的值。
+  double? doPaintChart(Canvas canvas, Size size) {
+    // 网格线坐标落在 drawableRect 内, 编排层此刻的 clipRect(mainRect, 平滑期是更宽的
+    // canvasRect)裁不到它。
+    final dys = doPaintGridLines(canvas, size);
+
     if (isFirstDrawTipsArea) {
       // 如果设置总是要在Tips区域下绘制指标图, 则要首先绘制完所有Tips.
       // doPaintTips 内部同步 _tipsAreaHeight, 子对象随后取到的 chartRect 已让出 tips 区域。
@@ -316,6 +376,12 @@ extension MainPaintDelegateExt<T extends MainPaintObjectIndicator> on MainPaintO
         doPaintTips(canvas, model: klineData.latest);
       }
     }
+
+    // 直接调 paintYAxisTicks、不在 candle 上另设一层入口: 那一层只会重复这三个判断再转发。
+    // 自行绘制刻度文本的子类覆写 `PaintGridTicksMixin.paintYAxisTicks` 并返回实测最大宽度即可。
+    final candle = _candlePaintObject;
+    if (candle == null || dys.isEmpty || !settingConfig.showYAxisTick) return null;
+    return candle.paintYAxisTicks(canvas, dys: dys, precision: klineData.precision);
   }
 
   void doPaintOverlay(Canvas canvas, Size size) {
@@ -387,7 +453,6 @@ extension MainPaintManagerExt<T extends MainPaintObjectIndicator> on MainPaintOb
     // 重置object布局参数为MainPaintObject的
     object.doUpdateLayout(
       height: object.paintMode.isCombine ? height : null,
-      padding: object.paintMode.isCombine ? padding : null,
     );
     final old = children.append(object);
     indicator.children.add(object.key);
@@ -410,7 +475,6 @@ extension MainPaintManagerExt<T extends MainPaintObjectIndicator> on MainPaintOb
         indicator.children.remove(object.key);
         hasRemove = true;
         _tmpHeight = null;
-        _tmpPadding = null;
         _minMax = null;
         _smoothMinMax = null;
         return true;

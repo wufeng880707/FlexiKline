@@ -50,6 +50,8 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
     for (final paintObject in [mainPaintObject, ...subPaintObjects]) {
       paintObject.doDidChangeTheme();
     }
+    // 主题可换字体与字号, 已收敛的滑竿宽度不再可信, 清零让它下一帧重新收敛。
+    _chartZoomSlideBarRect.value = Rect.zero;
   }
 
   @override
@@ -59,6 +61,14 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
     if (klineData.spec.key != oldSpec.key) {
       onPaintObjectDragCancel();
       _paintObjectManager.notifySpecChanged(oldSpec);
+    }
+    // 换标的才交还 Y 轴: 另一个标的的价格区间没有意义。换周期不退出——同一标的的同一段
+    // 价格, 用户调过的视野应当保留。判据必须是 symbol 而非 spec.key, 后者把 interval
+    // 一起编码, 用它会把换周期误判成换标的。
+    if (isMounted && klineData.spec.symbol != oldSpec.symbol) {
+      // 滑竿宽度同理: 价格量级与精度都可能变, 沿用上一个标的的宽度会让热区宽出一截、盖住图表。
+      _chartZoomSlideBarRect.value = Rect.zero;
+      exitChartZoom();
     }
   }
 
@@ -83,15 +93,14 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
   @override
   Rect get chartZoomSlideBarRect => _chartZoomSlideBarRect.value;
 
+  /// 本帧主区竖线的 dx 序列, 由 [MainPaintObject.gridVerticalDxs] 持有。
+  ///
+  /// 只转发, 不缓存: 编排每帧重写它, 缓存一份只会多一个可能过期的副本。
+  @override
+  List<double> get gridVerticalDxs => mainPaintObject.gridVerticalDxs;
+
   /// Latest Price ///
   Timer? _lastPriceCountDownTimer;
-  bool _lastPriceCountDownActive = true;
-  @protected
-  void markRepaintLastPrice({bool latestPriceUpdated = false}) {
-    // 最新价已更新, 且首根蜡烛在可视区域内.
-    // _reset = latestPriceUpdated && paintDxOffset <= 0;
-    _markRepaintChart();
-  }
 
   /// 控制 doUpdateVisibleMinMax 操作是否重置计算结果
   bool _reset = false;
@@ -102,63 +111,43 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
 
   /// 触发重绘蜡烛线.
   @override
-  @protected
   void markRepaintChart({bool reset = false}) {
     _reset = _reset || reset;
     _markRepaintChart();
-    if (reset) markRepaintBusinessOverlayGeometry();
   }
 
   @override
   void requestRepaint({bool reset = false}) => markRepaintChart(reset: reset);
 
-  @protected
   void startLastPriceCountDownTimer() {
-    if (!_lastPriceCountDownActive) return;
     _lastPriceCountDownTimer?.cancel();
-    markRepaintLastPrice();
+    _markRepaintChart();
     _lastPriceCountDownTimer = Timer.periodic(
       const Duration(seconds: 1),
       (timer) {
-        if (!_lastPriceCountDownActive) {
-          timer.cancel();
-          if (identical(_lastPriceCountDownTimer, timer)) {
-            _lastPriceCountDownTimer = null;
-          }
-          return;
-        }
-        markRepaintLastPrice();
+        _markRepaintChart();
       },
     );
   }
 
-  void setLastPriceCountDownActive(bool active) {
-    if (_lastPriceCountDownActive == active) return;
-    _lastPriceCountDownActive = active;
-    if (!active) {
-      _lastPriceCountDownTimer?.cancel();
-      _lastPriceCountDownTimer = null;
-      return;
-    }
-    if (settingConfig.autoStartLastPriceCountDownTimer) {
-      startLastPriceCountDownTimer();
-    }
-  }
-
-  DateTime _lastPaintTime = DateTime.now();
-  int get diffTime {
-    // 计算两次绘制时间差
-    return _lastPaintTime.difference(_lastPaintTime = DateTime.now()).inMilliseconds.abs();
-  }
-
   void paintChart(Canvas canvas, Size size) {
-    // logd('$diffTime paintChart >>>>');
-    if (!isMounted || !klineData.canPaintChart) {
+    if (!isMounted) return;
+
+    // 先算区间再校验: 校验放在前面只能验到上一帧的旧值。
+    calculatePaintChartRange();
+
+    if (!klineData.canPaintChart) {
+      // 数据未就绪时只画网格(nice 退化为 count, 刻度文本不画)。
+      // 副区 paneIndex 尚未分配, 其 drawableRect 是主区区域(见 paintGridLines 契约的 warning)。
+      // 主区先于副区: 副区要对齐的 dx 由主区产出, 经 [gridVerticalDxs] 只读。
+      mainPaintObject.doPaintGridLines(canvas, size);
+      for (final paintObject in subPaintObjects) {
+        paintObject.doPaintGridLines(canvas, size);
+      }
       logd('chartBinding paintChart data is being prepared!');
       return;
     }
 
-    calculatePaintChartRange();
     int paneIndex = mainPaneIndex;
 
     /// overlay 是否允许绘制在主图 rect 之外
@@ -166,7 +155,12 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
     try {
       /// 保存画布状态
       canvas.save();
-      canvas.clipRect(_panSmoothFactor >= 1.0 ? mainRect : canvasRect);
+      // 平滑期放宽裁剪到 canvasRect: 插值中区间滞后, 新蜡烛会落在区间外, 折线图被裁会有
+      // 削刀感。缩放态不放宽: 区间由用户接管、不做插值, `_panSmoothFactor < 1.0` 不应生效。
+      // 判据取 `hasZoomMinMax`(与 doUpdateVisibleMinMax 分支同源), 而非 `isChartZooming`
+      // (命中滑竿即置位, 早于区间写入)。
+      final smoothing = _panSmoothFactor < 1.0 && !mainPaintObject.hasZoomMinMax;
+      canvas.clipRect(smoothing ? canvasRect : mainRect);
       mainPaintObject.doUpdateVisibleMinMax(
         paneIndex++,
         start: klineData.start,
@@ -174,10 +168,9 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
         reset: _reset,
         panSmoothFactor: _panSmoothFactor,
       );
-      mainPaintObject.doPaintChart(
-        canvas,
-        size,
-      );
+      // 热区宽度来自本帧刻度文本的实测宽度, 所以紧跟主区那一趟。
+      final maxTickWidth = mainPaintObject.doPaintChart(canvas, size);
+      _syncChartZoomSlideBarRect(maxTickWidth);
 
       if (!allowOverlayOutsideMainRect) {
         mainPaintObject.doPaintOverlay(canvas, size);
@@ -197,7 +190,8 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
         panSmoothFactor: _panSmoothFactor,
       );
 
-      /// 绘制副区的指标图
+      /// 绘制副区的指标图。网格线是它的第一步, 此刻 paneIndex 已分配, 副区读到的
+      /// drawableRect 才是本 pane 的区域。
       paintObject.doPaintChart(canvas, size);
 
       paintObject.doPaintOverlay(canvas, size);
@@ -269,45 +263,50 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
     }
   }
 
-  void onChartMove(GestureData data, [double smoothFactor = 1.0]) {
-    if (!data.moved) return;
-    // logd('onChartMove ${DateTime.now().format(HHmmssSSS)} data:$data smoothFactor:$smoothFactor');
-
+  /// 有结束事件的连续平移: 按帧间位移增量移动图表。
+  ///
+  /// [delta] 是本帧相对上一帧的位移, 由手势层的 session 差分得出 —— 帧间增量的基准属于
+  /// 一轮手势, 只有手势层知道它何时开始与结束。无结束事件的离散平移走 [onChartPanStep],
+  /// 两者的分工判据是有没有结束事件, 不是量纲(见该方法注释)。
+  void onChartMove(Offset delta, {double smoothFactor = 1.0}) {
+    if (delta == Offset.zero) return;
     _panSmoothFactor = smoothFactor;
 
-    bool changed = false;
-    final newDxOffset = clampPaintDxOffset(paintDxOffset + data.dxDelta);
-    if (newDxOffset != paintDxOffset) {
-      paintDxOffset = newDxOffset;
-      changed = true;
-    }
+    bool changed = _setPaintDxOffset(paintDxOffset + delta.dx);
 
-    double dyDelta;
-    bool geometryChanged = false;
-    if (data.isMove && (dyDelta = data.dyDelta) != 0) {
-      final newPadding = mainPadding.copyWith(
-        top: mainPadding.top + dyDelta,
-        bottom: mainPadding.bottom - dyDelta,
-      );
-      if (newPadding.top > mainSize.height || newPadding.bottom > mainSize.height) {
-        return;
-      }
-
-      geometryChanged = mainPaintObject.doUpdateLayout(padding: newPadding);
-      changed = geometryChanged || changed;
+    // 消费 dy 的条件是「Y 轴已由用户接管」这个模型状态, 而不是手势类型或输入设备: 自动模式
+    // 下纵向位移对图表没有意义, 缩放态下它平移价格区间。守卫放在这里而非手势层, 于是同一条
+    // 平移路径在两种模式、所有输入设备下都成立。
+    if (isChartZooming && delta.dy != 0) {
+      changed = _shiftZoomMinMaxByDy(delta.dy) || changed;
     }
 
     if (changed) {
       markRepaintChart();
       markRepaintDraw();
-      markRepaintBusinessOverlayGeometry();
     } else if (smoothFactor < 1.0) {
-      // offset 被 clamp 未变化时, 仍需触发重绘以继续 smoothMinMax 收敛。
-      // BusinessOverlay 使用主图 valueToDy；Y 轴平滑收敛期间也必须同步刷新，
-      // 否则持仓/委托线会停在上一帧，直到 panEnd reset 后才跳变或消失。
+      // offset 被 clamp 未变化时, 仍需触发重绘以继续 smoothMinMax 收敛
       markRepaintChart();
       markRepaintBusinessOverlayGeometry();
     }
+  }
+
+  /// 按像素位移平移主区可见价格区间; 跨度不变, 加法可精确累加。
+  ///
+  /// 向下拖动(dyDelta > 0)时区间上移——`valueToDy` 里固定价格的 dy 要增大, 需 min 增大。
+  bool _shiftZoomMinMaxByDy(double dyDelta) {
+    final object = mainPaintObject;
+    final factor = object.dyFactor;
+    if (factor <= 0 || !factor.isFinite) return false;
+
+    final priceDelta = dyDelta / factor;
+    if (priceDelta == 0 || !priceDelta.isFinite) return false;
+
+    final next = object.minMax.clone();
+    next.shift(priceDelta);
+    object.setZoomMinMax(next);
+    markRepaintBusinessOverlayGeometry();
+    return true;
   }
 
   /// 平移结束(包括惯性平移完成后), 重置平滑因子并触发一次精确重绘
@@ -315,41 +314,86 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
     logd('onPanEnd');
     _panSmoothFactor = 1.0;
     markRepaintChart(reset: true);
+    markRepaintBusinessOverlayGeometry();
   }
 
-  /// 蜡烛图缩放中...
-  void onChartScale(GestureData data) {
-    if (!gestureConfig.enableScale) return;
+  /// signal 通道(横向滚轮、Web 触控板双指横滑)的一次性横向平移: 每个事件自成一段。
+  ///
+  /// 与 [onChartMove] 的分工在于有没有结束事件: 后者留 loadMore 给手势层在 [onPanEnd] 后调,
+  /// signal 无结束事件, 检查收在这里。同理不写 `_panSmoothFactor`(离散事件无连续位移可插值)。
+  ///
+  /// 返回 [paintDxOffset] 是否变化; 调用方据此跳过 Cross 重吸附。
+  bool onChartPanStep(double dxDelta) {
+    if (!dxDelta.isFinite || dxDelta == 0) return false;
 
-    double? newWidth;
-    if (data.scaled) {
-      // 处理触摸设备的缩放逻辑.
-      if (data.scale > 1 && candleWidth >= candleMaxWidth) return;
-      if (data.scale < 1 && candleWidth <= candleMinWidth) return;
-
-      final dxGrowth = data.scaleDelta * gestureConfig.scaleSpeed;
-      newWidth = (candleWidth + dxGrowth).clamp(
-        candleMinWidth,
-        candleMaxWidth,
-      );
-    } else if (data.isSignal) {
-      // 处理鼠标滚轴滚动/触控板向上向下的缩放逻辑.
-      newWidth = (candleWidth + data.scale).clamp(
-        candleMinWidth,
-        candleMaxWidth,
-      );
+    final changed = _setPaintDxOffset(paintDxOffset + dxDelta);
+    if (changed) {
+      markRepaintChart();
+      markRepaintDraw();
     }
 
-    if (newWidth == null || newWidth == candleWidth) return;
+    // 不按 [changed] 收窄: 贴在历史边界上继续左滑恰恰是最该加载的时刻, 那时 offset 已被夹住
+    // 不变; 反向滑离阈值区也要走一遍, 否则 loading 状态退不回 none。
+    checkAndLoadMoreCandlesWhenPanEnd();
+    return changed;
+  }
+
+  /// X 轴缩放: 按**累积比例的帧间增量**调整蜡烛宽度。
+  ///
+  /// 输入是「相对手势起点的累积比例」的连续流, 调用方差分后传入本帧增量。双指捏合与桌面
+  /// 触控板 `PointerPanZoom` 走这条 —— 判据是口径而非设备: 同一块触控板在 Web 上给出的是
+  /// 单次比值, 那边走 [onChartScaleTo]。
+  ///
+  /// 增量口径下不需要方向短路: 已在界上还继续同向时 clamp 使宽度不变, 由下面的等值检查
+  /// 拦住; 而按累积比例判方向会在「累积放大后开始收拢」的第一帧误挡反向缩放。
+  void onChartScaleBy(
+    double scaleDelta, {
+    required ScalePosition position,
+    required double focalDx,
+  }) {
+    if (!gestureConfig.enableScale) return;
+    _applyCandleWidth(
+      candleWidth + scaleDelta * gestureConfig.scaleSpeed,
+      position: position,
+      focalDx: focalDx,
+    );
+  }
+
+  /// X 轴缩放: 按**单次比值倍率**调整蜡烛宽度。
+  ///
+  /// 输入是「本次事件的独立比值」, 每个事件自成一次完整缩放。滚轮(`exp(-dy/signalScaleFactor)`
+  /// 产出)与 Web 触控板 `PointerScaleEvent` 走这条。
+  void onChartScaleTo(
+    double factor, {
+    required ScalePosition position,
+    required double focalDx,
+  }) {
+    if (!gestureConfig.enableScale) return;
+    _applyCandleWidth(
+      candleWidth * factor,
+      position: position,
+      focalDx: focalDx,
+    );
+  }
+
+  /// 两条缩放链共用的应用点: 夹取目标宽度, 并按锚定位置修正 [paintDxOffset]。
+  ///
+  /// 收敛成一个方法而不是让两条链各写一遍, 是为了让「界与锚定行为一致」成为结构保证。
+  void _applyCandleWidth(
+    double target, {
+    required ScalePosition position,
+    required double focalDx,
+  }) {
+    final newWidth = target.clamp(candleMinWidth, candleMaxWidth);
+    if (newWidth == candleWidth) return;
 
     final scaleFactor = (newWidth + candleSpacing) / candleActualWidth;
-    // logd('onChartScale candleWidth:$candleWidth>$newWidth; factor:$scaleFactor');
 
     /// 更新蜡烛宽度
     _setCandleWidth(newWidth);
 
     double newDxOffset;
-    switch (data.initPosition) {
+    switch (position) {
       case ScalePosition.right:
         if (paintDxOffset <= 0) {
           newDxOffset = paintDxOffset; // 固定右侧空白
@@ -364,7 +408,7 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
       case ScalePosition.auto:
       case ScalePosition.middle:
         if (paintDxOffset <= 0) {
-          final dxRight = mainChartWidth - data.offset.dx;
+          final dxRight = mainChartWidth - focalDx;
           newDxOffset = (dxRight + paintDxOffset) * scaleFactor - dxRight;
         } else {
           final widthHalf = mainChartWidthHalf;
@@ -373,14 +417,10 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
         break;
     }
 
-    if (newDxOffset != paintDxOffset) {
-      // logd('handleScale paintDxOffset:$paintDxOffset > $newDxOffset');
-      paintDxOffset = newDxOffset;
-    }
+    _setPaintDxOffset(newDxOffset);
 
     markRepaintChart();
     markRepaintDraw();
-    markRepaintBusinessOverlayGeometry();
   }
 
   // 蜡烛图缩放结束
@@ -388,73 +428,194 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
     _setCandleWidth(candleWidth, sync: true);
   }
 
-  /// 退出指标图的缩放
+  /// 退出指标图的缩放, Y 轴交还给可见数据自动适配。
+  ///
+  /// [isChartZooming] 置 false 的唯一入口 —— 它与清除缩放区间是同一件事, 不能分开发生,
+  /// 否则会留下「按钮已消失、Y 轴仍锁着」的失同步状态。
   void exitChartZoom() {
     _isChartStartZoom.value = false;
-    final changed = mainPaintObject.doUpdateLayout(
-      padding: mainOriginPadding,
-    );
-    markRepaintChart(reset: changed);
+    _zoomFactor = 1.0;
+    _endChartZoomSession();
+    // 没有缩放区间可清就没有画面变化, 直接返回省掉一次空重绘。
+    if (!mainPaintObject.hasZoomMinMax) return;
+    mainPaintObject.clearZoomMinMax();
+    markRepaintChart(reset: true);
     markRepaintDraw();
+    markRepaintBusinessOverlayGeometry();
   }
 
-  /// 设置指标图中用于缩放操作的滑竿区域
-  /// 注: 此区域是相对于mainRect
+  /// 触摸端本轮 zoom 手势的锚点: 按下时的区间快照、手指距主图区底部的距离、按下时的累计倍率。
+  ///
+  /// 三者同生同灭, 打包成 record: 非空即代表「本轮可以缩放」。
+  /// 每帧基于快照重算而不逐帧累乘 —— 累乘会随节流丢帧漂移, 也表达不了「拖回起点即还原」。
+  ({MinMax minMax, double distanceFromBottom, double factor})? _chartZoomAnchor;
+
+  /// 可见价格跨度相对「用户接管 Y 轴那一刻的自动跨度」的倍率, [exitChartZoom] 归 1。
+  ///
+  /// 界只读这个账本, 不读实时区间: 后者无论在哪个时刻读都可能已被缩过(触摸先缩、滚轮后缩
+  /// 就会), 那正是基准污染的来源。缩放态下平移不改跨度, 所以倍率与跨度互为常数倍。
+  double _zoomFactor = 1.0;
+
+  /// 本轮已应用的缩放系数, 用于跳过重复的同系数更新。
+  ///
+  /// 不能改成「系数接近 1 就跳过」: 快照口径下 `coeff == 1` 恰恰表示「手指回到起点、
+  /// 区间应还原为快照」, 跳过会把上一帧的区间留下。
+  double? _chartZoomAppliedCoeff;
+
+  void _endChartZoomSession() {
+    _chartZoomAnchor = null;
+    _chartZoomAppliedCoeff = null;
+  }
+
+  double _clampZoomFactor(double factor) {
+    return factor.clamp(minZoomSpanRatio, maxZoomSpanRatio);
+  }
+
+  /// 缩放区间的唯一写入点, 触摸与非触摸共用。
+  ///
+  /// [from] 与 [fromFactor] 必须同源(非触摸传当前, 触摸传快照)。
+  /// 越界钳制而非拒绝, 避免不动点阻塞反向输入。
+  bool _applyZoomFactor(
+    double target, {
+    required MinMax from,
+    required double fromFactor,
+  }) {
+    if (!target.isFinite || target <= 0) return false;
+    if (from.isZero || from.isSame) return false;
+
+    final clamped = _clampZoomFactor(target);
+    final next = from.clone();
+    next.scaleAroundCenter(clamped / fromFactor);
+
+    // 有界倍率已经保证候选有限, 这里只是让唯一写入点的契约不依赖界配得是否合理:
+    // 非有限区间会让 dyFactor 变 NaN, 连纵向平移一起死, 且无法从手势恢复。
+    if (!next.max.toDouble().isFinite || !next.min.toDouble().isFinite) return false;
+
+    _zoomFactor = clamped;
+    mainPaintObject.setZoomMinMax(next);
+    markRepaintChart();
+    markRepaintDraw();
+    markRepaintBusinessOverlayGeometry();
+    return true;
+  }
+
+  /// 设置指标图中用于缩放操作的滑竿区域。
+  ///
+  /// [rect] 必须是 canvas 坐标, 与手势位置同一坐标系(主区 topLeft 恒为原点), 会被夹取到
+  /// [canvasRect] 内。传入其他坐标系的矩形不会被转换、只会被夹坏 —— 判定滑竿命中的地方有
+  /// 四处(落点归属、滚轮缩放、光标提示、[onChartZoomStart]), 坐标系必须在这里就对齐, 任何
+  /// 单点补偿都救不回来: 落点归属在最前面, 它判不中就走不到后面。
   void setChartZoomSlideBarRect(Rect rect) {
-    if (!rect.isEmpty && !rect.isInfinite) {
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        _chartZoomSlideBarRect.value = rect.clampRect(canvasRect);
-      });
-    }
-  }
-
-  @override
-  void reportChartZoomSlideBarRect(Rect rect) {
-    if (!gestureConfig.isManualSetZoomRect) {
-      setChartZoomSlideBarRect(rect);
-    }
-  }
-
-  /// 检测是否开始指标图缩放
-  /// [isConvert] 是否转换为canvas区域坐标
-  bool onChartZoomStart(Offset position, [bool isConvert = true]) {
-    if (!gestureConfig.enableZoom || chartZoomSlideBarRect.isEmpty) return false;
-    if (isConvert) position += chartZoomSlideBarRect.topLeft;
-    return _isChartStartZoom.value = chartZoomSlideBarRect.include(position);
-  }
-
-  /// 指标图缩放更新
-  void onChartZoomUpdate(GestureData data) {
-    double delta = data.dyDelta / 2;
-    if (delta == 0) return;
-    if (delta > 0 && (!canSetMainSize(mainSize) || mainMinSize.height > (mainChartHeight + mainOriginPadding.height))) {
-      logw(
-        'onChartZoomUpdate > cannot zoom($delta), mainSize:$mainSize is smaller than the minSize:$mainMinSize',
-      );
-      return;
-    }
-
-    delta = delta * gestureConfig.zoomSpeed;
-    final newPadding = mainPadding.copyWith(
-      top: mainPadding.top + delta,
-      bottom: mainPadding.bottom + delta,
+    if (rect.isEmpty || rect.isInfinite) return;
+    assert(
+      rect.overlaps(mainRect),
+      'chartZoomSlideBarRect must be in canvas coordinates and overlap mainRect. '
+      'Got $rect, mainRect=$mainRect.',
     );
-    if (newPadding.top > mainSize.height || newPadding.bottom > mainSize.height) {
-      return;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _chartZoomSlideBarRect.value = rect.clampRect(canvasRect);
+    });
+  }
+
+  /// 按本帧刻度文本宽度同步 zoom 滑竿热区; null 表示这帧没画文本。
+  ///
+  /// 宽度只增不减(热区回缩会导致「刚能拖, 现在拖不到」), 上界收敛于该 precision 最长文本;
+  /// 清零点只有换标的与换主题两处。比整个 Rect: 主区高度变化时 top/height 要跟上。
+  ///
+  /// [GestureConfig.useCustomZoomRect] 的短路在这里而非蜡烛侧: 该矩形从哪来是 controller 配置。
+  void _syncChartZoomSlideBarRect(double? maxTickWidth) {
+    if (maxTickWidth == null || gestureConfig.useCustomZoomRect) return;
+    final width = math.max(chartZoomSlideBarRect.width, maxTickWidth);
+    final rect = Rect.fromLTWH(mainRect.right - width, mainRect.top, width, mainRect.height);
+    if (rect == chartZoomSlideBarRect) return;
+    setChartZoomSlideBarRect(rect);
+  }
+
+  /// 检测是否开始指标图缩放, 命中滑竿则同时取本轮的区间快照与起点。
+  ///
+  /// 返回 false 时**不改** [isChartZooming]: 置 false 会在「已处于缩放态、本轮又没抓到滑竿」
+  /// 时留下 `isChartZooming == false` 而缩放区间还在的失同步状态 —— 退出按钮消失、Y 轴却
+  /// 锁着, 用户看不到复位入口。交还 Y 轴只有 [exitChartZoom] 一条路径。
+  bool onChartZoomStart(Offset position) {
+    if (!gestureConfig.enableZoom || chartZoomSlideBarRect.isEmpty) return false;
+    if (!chartZoomSlideBarRect.include(position)) return false;
+
+    final distanceFromBottom = mainChartRect.distanceFromBottom(position.dy);
+    final current = mainPaintObject.minMax;
+    // 取不到锚点就不算开始: 本轮缩放注定是空操作, 不该让退出按钮亮起来。
+    if (distanceFromBottom == null || current.isZero) return false;
+
+    _chartZoomAnchor = (
+      minMax: current.clone(),
+      distanceFromBottom: distanceFromBottom,
+      factor: _zoomFactor,
+    );
+    _isChartStartZoom.value = true;
+    return true;
+  }
+
+  /// 非触摸端(滚轮、Web 触控板捏合)的增量口径缩放: 直接对当前区间乘系数, 不需要 anchor。
+  ///
+  /// 无 pointer session 的设备每个事件自成一次完整手势, 累乘天然成立 —— signal 通道不节流,
+  /// 每事件完整送达, 不存在丢帧漂移。
+  bool onChartZoomStep(double coeff) {
+    if (!gestureConfig.enableZoom) return false;
+    if (!coeff.isFinite || coeff <= 0) return false;
+
+    final target = _zoomFactor * coeff;
+    // 已贴在界上还继续同向滚: 目标被夹回当前倍率, 区间不会变, 省掉一次空重绘。反向输入的
+    // 目标一定落回界内, 走不到这里。快照口径不能照抄这个早退: 那里系数为 1 表示要还原为快照。
+    if (_clampZoomFactor(target) == _zoomFactor && mainPaintObject.hasZoomMinMax) {
+      return false;
     }
 
-    final changed = mainPaintObject.doUpdateLayout(padding: newPadding);
-    if (changed) {
-      markRepaintChart();
-      markRepaintDraw();
-      markRepaintBusinessOverlayGeometry();
+    if (!_applyZoomFactor(target, from: mainPaintObject.minMax, fromFactor: _zoomFactor)) return false;
+    _isChartStartZoom.value = true;
+    return true;
+  }
+
+  /// 非触摸端 Y 轴滚轮的每像素灵敏度(对数空间)。
+  ///
+  /// 由触摸端口径派生: 手指走完主图区高度得到 [GestureConfig.maxZoomPerGesture] 倍率,
+  /// 每像素 = `ln(M) / H`。与触摸端共用一个旋钮, 避免两端手感漂移。
+  double get signalZoomCoeffPerPixel {
+    final height = mainChartHeight;
+    if (height <= 0) return 1 / gestureConfig.signalScaleFactor;
+    return math.log(gestureConfig.maxZoomPerGesture) / height;
+  }
+
+  /// 触摸端滑竿拖拽: 按手指相对起点的位移缩放可见价格区间。
+  ///
+  /// 系数取 TradingView price scale 口径: 「距底部距离」的比值(与主图区高度无关)。
+  /// 软化项 `s = H / (M - 1)` 使比值不在贴边时除零、保住「回到起点即系数为 1」的不动点。
+  /// 缩放不动点是区间中点而非手指位置。
+  void onChartZoomUpdate(double dy) {
+    final anchor = _chartZoomAnchor;
+    if (anchor == null) return;
+
+    final distanceFromBottom = mainChartRect.distanceFromBottom(dy);
+    if (distanceFromBottom == null) return;
+
+    final soften = mainChartHeight / (gestureConfig.maxZoomPerGesture - 1);
+    final coeff = (anchor.distanceFromBottom + soften) / (distanceFromBottom + soften);
+    if (_chartZoomAppliedCoeff == coeff) return;
+
+    // 记账在写入成功之后: 候选被挡掉时若已记下系数, 用户略微回拖会因「这个系数见过」被跳过。
+    if (_applyZoomFactor(anchor.factor * coeff, from: anchor.minMax, fromFactor: anchor.factor)) {
+      _chartZoomAppliedCoeff = coeff;
     }
   }
 
+  /// 结束本轮 zoom 手势。
+  ///
+  /// 只清会话, 不退出缩放态 —— 用户接管 Y 轴之后只有显式复位(退出按钮)才交还自动模式。
+  /// 例外是本轮没有产生任何缩放(点一下滑竿就抬手): 那种情况不该留下一个需要复位的状态。
   void onChartZoomEnd() {
-    if (mainOriginPadding == mainPadding) {
-      exitChartZoom();
+    if (mainPaintObject.hasZoomMinMax) {
+      _endChartZoomSession();
+      return;
     }
+    exitChartZoom();
   }
 
   /// 按位置把点击分派给主区或副区，首个消费者终止分发。
@@ -504,8 +665,8 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
     return true;
   }
 
-  void onPaintObjectDragUpdate(GestureData data) {
-    _draggingObject?.handleDragUpdate(data.offset, data.delta);
+  void onPaintObjectDragUpdate(Offset position, Offset delta) {
+    _draggingObject?.handleDragUpdate(position, delta);
   }
 
   void onPaintObjectDragEnd() {

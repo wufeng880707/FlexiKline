@@ -49,6 +49,10 @@ abstract interface class IPaintState {
   ///
   /// 此方法在绘制前调用，用于计算当前绘制范围的数据范围。
   /// 返回 null 表示使用当前 minMax。
+  ///
+  /// 入口保证 `0 <= start < end <= klineData.length`(见 [BaseData.canPaintChart]),
+  /// 实现无需再校验区间或数据是否为空; 但派生下标(如 `end - period`)可能为负, 在遍历
+  /// 之外索引蜡烛时须自行确认。
   MinMax? computeVisibleMinMax(int start, int end);
 }
 
@@ -58,6 +62,32 @@ abstract interface class IPaintState {
 abstract interface class IPaintObject {
   /// 指标 Key
   IIndicatorKey get key;
+
+  /// 绘制本对象负责的网格线: 先竖线、后横线, 位置由各方向自己的 mode 决定。
+  ///
+  /// 它是**指标层的编排入口**, 不是单条线的绘制方法: 实现者内部各方向自己取位置
+  /// (`PaintGridTicksMixin.resolveXxx`)再落笔(`paintXxx`), 框架只负责在正确的时机调它一次。
+  ///
+  /// 框架在**本 pane 的可见区间就绪之后、本 pane 的指标图之前**调用, 所以 [IPaintState.minMax]
+  /// 与 [IPaintBounding] 的几何都已生效: 位置由值换算的横线可以直接按本帧区间取整, 而网格线
+  /// 一定落在本 pane 所有指标之下 —— 后者与各指标的 zIndex 无关, 只由这个调用时机保证。
+  ///
+  /// > [!warning]
+  /// > **数据未就绪(`canPaintChart` 为 false)那一帧是唯一的例外。** 那时框架只走这一趟就返回,
+  /// > [IPaintState.minMax] 读到的是上一帧的值, 副区的 `paneIndex` 也还没分配 —— 副区的
+  /// > [IPaintBounding.drawableRect] 因此读到的是主区区域。所以那一帧的位置只能依赖几何:
+  /// > 内置实现在那里让 `nice` 退化为 `count`(见 `PaintGridTicksMixin.resolveHorizontalDys`),
+  /// > 副区实现者要么显式传 `bounds`, 要么接受那一帧不画。
+  ///
+  /// 返回本帧**解析出**的两个方向的位置, 与画不画无关 —— `line` 为 null 只表示本对象自己不画,
+  /// 位置照样要返回。它是这些位置离开本对象的唯一通道, 宿主覆写本方法后框架拿到的因此仍是宿主
+  /// 实际用的位置: dx 经 [PaintContext.gridVerticalDxs] 供其它 pane 对齐, dy 交给本对象的刻度
+  /// 文本那一趟(隔着整个子对象遍历)。不产出时给空列表。
+  ///
+  /// 两个方向都返回, 而不按消费方裁剪: 框架当前只读主区那一趟的返回值(副区无处对齐、值轴各自
+  /// 独立), 但「交出你解析的位置」是一条与实现者身份无关的契约; 按消费方裁剪会让主区的需要长进
+  /// 公共接口, 且横线一旦不经返回值上行, 就只能靠帧内字段或重算一遍跨过子对象遍历。
+  ({List<double> dxs, List<double> dys}) paintGridLines(Canvas canvas, Size size);
 
   /// 绘制指标图
   ///
@@ -123,4 +153,3 @@ abstract interface class IExternalPainter extends IPaintObject {
   /// [initState] 默认调用它；复杂指标应优先 override 明确生命周期方法。
   void loadBusinessData();
 }
-

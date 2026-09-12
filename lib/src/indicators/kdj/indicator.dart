@@ -53,7 +53,7 @@ class _KDJCalculator extends ComputedIndicatorCalculator<KDJIndicator> with KdjD
 }
 
 class KDJPaintObject<T extends KDJIndicator> extends ComputedPaintObject<T>
-    with KdjDataMixin, PaintYAxisTicksMixin, PaintYAxisTicksOnCrossMixin {
+    with KdjDataMixin, PaintGridTicksMixin, PaintYAxisTicksOnCrossMixin {
   KDJPaintObject();
 
   @override
@@ -76,8 +76,7 @@ class KDJPaintObject<T extends KDJIndicator> extends ComputedPaintObject<T>
     if (settingConfig.showYAxisTick) {
       paintYAxisTicks(
         canvas,
-        size,
-        tickCount: indicator.tickCount,
+        dys: resolveHorizontalDys(GridTickMode.count(indicator.tickCount)),
         precision: indicator.calcParam.display.precision,
       );
     }

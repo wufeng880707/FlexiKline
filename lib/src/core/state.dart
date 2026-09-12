@@ -32,14 +32,7 @@ mixin StateBinding on KlineBindingBase, SettingBinding {
     super.init();
     logd('init state');
     _klineDataCache = FIFOHashMap(capacity: klineDataCacheCapacity);
-    _pipelineHost = KlineDataPipelineHost(
-      manager: _paintObjectManager,
-      initialData: _klineData,
-      interval: calculationInterval,
-      loggerProvider: () => logger,
-      onCandlesMerged: _onCandlesMerged,
-      onComputed: _onComputed,
-    );
+    _pipeline = _createPipeline(_klineData);
   }
 
   @override
@@ -50,7 +43,7 @@ mixin StateBinding on KlineBindingBase, SettingBinding {
 
   @override
   void dispose() {
-    _pipelineHost.dispose();
+    _pipeline.dispose();
     super.dispose();
     logd('dispose state');
     _klineSpecNotifier.dispose();
@@ -63,6 +56,7 @@ mixin StateBinding on KlineBindingBase, SettingBinding {
     });
     _klineData = KlineData.empty;
     _klineDataCache.clear();
+    _businessData.clear();
     onLoadMoreCandles = null;
     moveToPositionCallback = null;
   }
@@ -123,12 +117,42 @@ mixin StateBinding on KlineBindingBase, SettingBinding {
 
   late final FIFOHashMap<String, KlineData> _klineDataCache;
   KlineData _klineData = KlineData.empty;
+  final Map<IIndicatorKey, Object?> _businessData = {};
 
   @override
   KlineData get klineData => _klineData;
 
+  @override
+  T? getBusinessData<T>(IIndicatorKey key) => _businessData[key] as T?;
+
+  void setBusinessData<T>(IIndicatorKey key, T? data) {
+    if (data == null) {
+      removeBusinessData(key);
+      return;
+    }
+    _businessData[key] = data;
+    markRepaintChart();
+  }
+
+  void removeBusinessData(IIndicatorKey key) {
+    if (_businessData.remove(key) != null) {
+      markRepaintChart();
+    }
+  }
+
   /// 当前 K 线数据缓存 key。
   String get klineDataKey => klineData.key;
+
+  KlineDataPipeline _createPipeline(KlineData data) {
+    return KlineDataPipeline(
+      data,
+      _paintObjectManager,
+      interval: calculationInterval,
+      logger: logger,
+      onCandlesMerged: _onCandlesMerged,
+      onComputed: _onComputed,
+    );
+  }
 
   @override
   void evictInactiveKlineDataCache() {
@@ -144,18 +168,17 @@ mixin StateBinding on KlineBindingBase, SettingBinding {
 
   @override
   void constrainPaintDxOffset() {
-    // 经 setter 走一遍 clampPaintDxOffset，把越界的旧偏移收回合法区间。
-    paintDxOffset = _paintDxOffset;
+    // 用当前区间重新约束当前偏移，把越界的旧值收回合法区间。
+    _setPaintDxOffset(_paintDxOffset);
   }
 
   @override
-  @protected
   void syncComputedSlotCapacity() {
     // 当前数据：按最新容量扩容已有蜡烛的 slots。
     klineData.rebuildSlots(computedDataCapacity);
     // 其余缓存：指标声明已变，其 slot 值已陈旧，直接丢弃，下次切换重新加载。
     evictInactiveKlineDataCache();
-    _pipelineHost.invalidateAll();
+    _pipeline.invalidateAll();
   }
 
   /// 设置当前KlineData:
@@ -165,13 +188,15 @@ mixin StateBinding on KlineBindingBase, SettingBinding {
   /// 4. 取消Cross绘制(如果有)
   void _setKlineData(KlineData data, {bool resetPaintDxOffset = true}) {
     if (!identical(_klineData, data)) {
+      _pipeline.dispose();
       _klineData = data;
-      _pipelineHost.replaceData(data, start: isMounted);
+      _pipeline = _createPipeline(data);
+      if (isMounted) _pipeline.start();
     }
     _notifySpecChange();
     _notifyLoadingState();
     if (resetPaintDxOffset && isMounted) {
-      paintDxOffset = getInitPaintDxOffset();
+      _setPaintDxOffset(getInitPaintDxOffset());
     }
     markRepaintChart(reset: true);
     markRepaintDraw();
@@ -213,7 +238,6 @@ mixin StateBinding on KlineBindingBase, SettingBinding {
   @override
   int? dxToTimestamp(double dx) {
     final indexValue = mainPaintObject.dxToIndex(dx);
-    // if (indexValue == null) return null;
     final ts = klineData.indexToTimestamp(indexValue);
     return ts;
   }
@@ -277,9 +301,16 @@ mixin StateBinding on KlineBindingBase, SettingBinding {
   ///     绘制起始蜡烛的向右边界外的偏移 = paintDxOffset % candleActualWidth;
   @override
   double get paintDxOffset => _paintDxOffset;
-  set paintDxOffset(double val) {
-    _paintDxOffset = clampPaintDxOffset(val);
-    _isFirstCandleMovedOffScreenNotifier.value = _paintDxOffset > 0;
+
+  /// 绘制偏移的唯一写入点: 夹取到合法区间, 并同步「首根蜡烛已移出屏幕」通知。
+  /// 返回偏移是否真的变化: 贴在边界上继续同向平移即为 false, 调用方据此跳过重绘。
+  bool _setPaintDxOffset(double value) {
+    final newOffset = clampPaintDxOffset(value);
+    if (newOffset == _paintDxOffset) return false;
+    _paintDxOffset = newOffset;
+    _isFirstCandleMovedOffScreenNotifier.value = newOffset > 0;
+    markRepaintBusinessOverlayGeometry();
+    return true;
   }
 
   /// PaintDxOffset的最小值
@@ -323,7 +354,7 @@ mixin StateBinding on KlineBindingBase, SettingBinding {
     }
 
     if ((begin - end).abs() >= precisionError) {
-      paintDxOffset = end;
+      _setPaintDxOffset(end);
       markRepaintChart(reset: true);
       markRepaintDraw();
     }
@@ -454,29 +485,22 @@ mixin StateBinding on KlineBindingBase, SettingBinding {
   /// 完整替换[spec]对应的蜡烛数据.
   void replaceKlineData(KlineSpec spec, List<ICandleModel> list) {
     if (!_acceptKlineDataUpdate(spec, list)) return;
-    _pipelineHost.replace(list);
+    _pipeline.replace(list);
   }
 
   /// 更新[spec]对应的最新方向蜡烛数据.
   void updateLatestKlineData(KlineSpec spec, List<ICandleModel> list) {
     if (!_acceptKlineDataUpdate(spec, list)) return;
-    _pipelineHost.updateLatest(list);
+    _pipeline.updateLatest(list);
   }
 
   /// 追加[spec]对应的历史方向蜡烛数据.
   void appendHistoryKlineData(KlineSpec spec, List<ICandleModel> list) {
     if (!_acceptKlineDataUpdate(spec, list)) return;
-    _pipelineHost.appendHistory(list);
+    _pipeline.appendHistory(list);
   }
 
   bool _acceptKlineDataUpdate(KlineSpec spec, List<ICandleModel> list) {
-    // Controller 已 dispose 时（如异步行情推送晚到），忽略更新，
-    // 防止对已释放的 repaint Notifier 赋值抛出异常。
-    // 注意：挂载前（initial）必须放行，mount 前的数据更新走暂存机制。
-    if (lifecycleListenable.value == FlexiKlineLifecycle.disposed) {
-      logd('ignore KlineData update after dispose: ${spec.key}');
-      return false;
-    }
     if (spec.key != klineDataKey) {
       logd('ignore inactive KlineData update: ${spec.key}');
       return false;
@@ -505,6 +529,6 @@ mixin StateBinding on KlineBindingBase, SettingBinding {
   /// 启动流水线并处理挂载前暂存的数据.
   @override
   void flushPendingKlineData() {
-    _pipelineHost.start();
+    _pipeline.start();
   }
 }

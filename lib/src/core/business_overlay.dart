@@ -287,7 +287,7 @@ mixin BusinessOverlayBinding on KlineBindingBase, SettingBinding, StateBinding, 
   }
 
   /// 拖拽开始：仅当处于 Editing 态且命中当前对象可拖区域时生效。
-  bool onBusinessOverlayDragStart(GestureData data) {
+  bool onBusinessOverlayDragStart(Offset position) {
     final state = _boState.value;
     if (!state.isEditing) return false;
 
@@ -295,7 +295,6 @@ mixin BusinessOverlayBinding on KlineBindingBase, SettingBinding, StateBinding, 
     if (ctx == null) return false;
 
     final obj = state.object!;
-    final position = data.offset;
 
     final hit = obj.hitTest(position, ctx);
     if (hit == null || !obj.canStartDrag(hit)) return false;
@@ -307,10 +306,10 @@ mixin BusinessOverlayBinding on KlineBindingBase, SettingBinding, StateBinding, 
     return true;
   }
 
-  void onBusinessOverlayDragUpdate(GestureData data) {
+  void onBusinessOverlayDragUpdate(Offset position, Offset delta) {
     final state = _boState.value;
     if (!state.isDragging) return;
-    state.object!.onDragUpdate(data.offset, data.delta, mainRect);
+    state.object!.onDragUpdate(position, delta, mainRect);
     _markRepaintBusinessOverlay();
   }
 

@@ -214,7 +214,12 @@ class _MyDemoPageState extends ConsumerState<MyKlineDemoPage> {
             FlexiKlineWidget(
               key: const ValueKey('MyKlineDemo'),
               controller: controller,
-              mainBackgroundView: FlexiKlineMarkView(
+              candle: configuration.candle,
+              time: configuration.time,
+              mainIndicators: configuration.mainIndicators,
+              subIndicators: configuration.subIndicators,
+              mainBackgroundBuilder: (context, controller) =>
+                  FlexiKlineMarkView(
                 margin: EdgeInsetsDirectional.only(bottom: 10.r, start: 10.r),
               ),
               drawToolbar: FlexiKlineDrawToolbar(

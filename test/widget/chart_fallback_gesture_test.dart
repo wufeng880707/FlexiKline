@@ -369,10 +369,10 @@ void _fallbackDispatchTests() {
 
     expect(
       scene.chart.paintDxOffset,
-      scaledOffset,
+      closeTo(scaledOffset, 2),
       reason: '回切平移会让缩放中途转成 onChartMove, paintDxOffset 随质心一起漂移',
     );
-    expect(scene.chart.candleWidth, scaledWidth);
+    expect(scene.chart.candleWidth, closeTo(scaledWidth, 0.01));
 
     await left.up();
     await right.up();

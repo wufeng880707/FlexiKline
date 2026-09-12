@@ -63,8 +63,7 @@ class _$DrawConfigCWProxyImpl implements _$DrawConfigCWProxy {
   DrawConfig enable(bool enable) => this(enable: enable);
 
   @override
-  DrawConfig allowSelectWhenExit(bool allowSelectWhenExit) =>
-      this(allowSelectWhenExit: allowSelectWhenExit);
+  DrawConfig allowSelectWhenExit(bool allowSelectWhenExit) => this(allowSelectWhenExit: allowSelectWhenExit);
 
   @override
   DrawConfig crosspoint(PointConfig crosspoint) => this(crosspoint: crosspoint);
@@ -85,16 +84,13 @@ class _$DrawConfigCWProxyImpl implements _$DrawConfigCWProxy {
   DrawConfig spacing(double spacing) => this(spacing: spacing);
 
   @override
-  DrawConfig ticksGapBgOpacity(double ticksGapBgOpacity) =>
-      this(ticksGapBgOpacity: ticksGapBgOpacity);
+  DrawConfig ticksGapBgOpacity(double ticksGapBgOpacity) => this(ticksGapBgOpacity: ticksGapBgOpacity);
 
   @override
-  DrawConfig hitTestMinDistance(double hitTestMinDistance) =>
-      this(hitTestMinDistance: hitTestMinDistance);
+  DrawConfig hitTestMinDistance(double hitTestMinDistance) => this(hitTestMinDistance: hitTestMinDistance);
 
   @override
-  DrawConfig magnetMinDistance(double magnetMinDistance) =>
-      this(magnetMinDistance: magnetMinDistance);
+  DrawConfig magnetMinDistance(double magnetMinDistance) => this(magnetMinDistance: magnetMinDistance);
 
   @override
   DrawConfig magnifier(MagnifierConfig magnifier) => this(magnifier: magnifier);
@@ -188,45 +184,36 @@ DrawConfig _$DrawConfigFromJson(Map<String, dynamic> json) => DrawConfig(
       enable: json['enable'] as bool? ?? false,
       allowSelectWhenExit: json['allowSelectWhenExit'] as bool? ?? true,
       crosspoint: json['crosspoint'] == null
-          ? const PointConfig(radius: 2, width: 0, borderWidth: 2)
+          ? const PointConfig(radius: 2, width: 0)
           : PointConfig.fromJson(json['crosspoint'] as Map<String, dynamic>),
       crosshair: json['crosshair'] == null
           ? const LineConfig(
-              paint: PaintConfig(strokeWidth: defaultAuxiliaryLineWidth),
-              type: LineType.dashed,
-              dashes: [5, 3])
+              paint: PaintConfig(strokeWidth: defaultAuxiliaryLineWidth), type: LineType.dashed, dashes: [5, 3])
           : LineConfig.fromJson(json['crosshair'] as Map<String, dynamic>),
       drawLine: json['drawLine'] == null
-          ? const LineConfig(
-              paint: PaintConfig(strokeWidth: 1),
-              type: LineType.solid,
-              dashes: [5, 3])
+          ? const LineConfig(paint: PaintConfig(strokeWidth: 1), type: LineType.solid, dashes: [5, 3])
           : LineConfig.fromJson(json['drawLine'] as Map<String, dynamic>),
       drawPoint: json['drawPoint'] == null
-          ? const PointConfig(radius: 9, width: 0, borderWidth: 1)
+          ? const PointConfig(radius: 9, color: white, width: 0, borderWidth: 1)
           : PointConfig.fromJson(json['drawPoint'] as Map<String, dynamic>),
       ticksText: json['ticksText'] == null
           ? const TextAreaConfig(
               style: TextStyle(
-                  fontSize: defaultTextSize,
-                  fontWeight: FontWeight.normal,
-                  height: defaultTextHeight),
+                  color: white, fontSize: defaultTextSize, fontWeight: FontWeight.normal, height: defaultTextHeight),
               padding: EdgeInsets.all(2),
               border: null,
               borderRadius: BorderRadius.all(Radius.circular(2)))
           : TextAreaConfig.fromJson(json['ticksText'] as Map<String, dynamic>),
       spacing: (json['spacing'] as num?)?.toDouble() ?? 1,
       ticksGapBgOpacity: (json['ticksGapBgOpacity'] as num?)?.toDouble() ?? 0.1,
-      hitTestMinDistance:
-          (json['hitTestMinDistance'] as num?)?.toDouble() ?? 10,
+      hitTestMinDistance: (json['hitTestMinDistance'] as num?)?.toDouble() ?? 10,
       magnetMinDistance: (json['magnetMinDistance'] as num?)?.toDouble() ?? 10,
       magnifier: json['magnifier'] == null
           ? const MagnifierConfig()
           : MagnifierConfig.fromJson(json['magnifier'] as Map<String, dynamic>),
     );
 
-Map<String, dynamic> _$DrawConfigToJson(DrawConfig instance) =>
-    <String, dynamic>{
+Map<String, dynamic> _$DrawConfigToJson(DrawConfig instance) => <String, dynamic>{
       'enable': instance.enable,
       'allowSelectWhenExit': instance.allowSelectWhenExit,
       'crosspoint': instance.crosspoint.toJson(),

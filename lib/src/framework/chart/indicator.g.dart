@@ -6,8 +6,7 @@ part of 'indicator.dart';
 // CopyWithGenerator
 // **************************************************************************
 
-abstract class _$MainPaintObjectIndicatorCWProxy<
-    T extends Indicator<IIndicatorKey>> {
+abstract class _$MainPaintObjectIndicatorCWProxy<T extends Indicator<IIndicatorKey>> {
   MainPaintObjectIndicator<T> size(Size size);
 
   MainPaintObjectIndicator<T> padding(EdgeInsets padding);
@@ -41,16 +40,13 @@ class _$MainPaintObjectIndicatorCWProxyImpl<T extends Indicator<IIndicatorKey>>
   MainPaintObjectIndicator<T> size(Size size) => this(size: size);
 
   @override
-  MainPaintObjectIndicator<T> padding(EdgeInsets padding) =>
-      this(padding: padding);
+  MainPaintObjectIndicator<T> padding(EdgeInsets padding) => this(padding: padding);
 
   @override
-  MainPaintObjectIndicator<T> drawBelowTipsArea(bool drawBelowTipsArea) =>
-      this(drawBelowTipsArea: drawBelowTipsArea);
+  MainPaintObjectIndicator<T> drawBelowTipsArea(bool drawBelowTipsArea) => this(drawBelowTipsArea: drawBelowTipsArea);
 
   @override
-  MainPaintObjectIndicator<T> children(Set<IIndicatorKey>? children) =>
-      this(children: children);
+  MainPaintObjectIndicator<T> children(Set<IIndicatorKey>? children) => this(children: children);
 
   @override
 
@@ -87,41 +83,32 @@ class _$MainPaintObjectIndicatorCWProxyImpl<T extends Indicator<IIndicatorKey>>
   }
 }
 
-extension $MainPaintObjectIndicatorCopyWith<T extends Indicator<IIndicatorKey>>
-    on MainPaintObjectIndicator<T> {
+extension $MainPaintObjectIndicatorCopyWith<T extends Indicator<IIndicatorKey>> on MainPaintObjectIndicator<T> {
   /// Returns a callable class that can be used as follows: `instanceOfMainPaintObjectIndicator.copyWith(...)` or like so:`instanceOfMainPaintObjectIndicator.copyWith.fieldName(...)`.
   // ignore: library_private_types_in_public_api
-  _$MainPaintObjectIndicatorCWProxy<T> get copyWith =>
-      _$MainPaintObjectIndicatorCWProxyImpl<T>(this);
+  _$MainPaintObjectIndicatorCWProxy<T> get copyWith => _$MainPaintObjectIndicatorCWProxyImpl<T>(this);
 }
 
 // **************************************************************************
 // JsonSerializableGenerator
 // **************************************************************************
 
-MainPaintObjectIndicator<T>
-    _$MainPaintObjectIndicatorFromJson<T extends Indicator<IIndicatorKey>>(
-            Map<String, dynamic> json) =>
-        MainPaintObjectIndicator<T>(
-          size: const SizeConverter()
-              .fromJson(json['size'] as Map<String, dynamic>),
-          padding: const EdgeInsetsConverter()
-              .fromJson(json['padding'] as Map<String, dynamic>),
-          drawBelowTipsArea: json['drawBelowTipsArea'] as bool? ?? false,
-          children: (json['children'] as List<dynamic>?)
-              ?.map((e) => const IIndicatorKeyConvert().fromJson(e as String))
-              .toSet(),
-        )..height = (json['height'] as num).toDouble();
+MainPaintObjectIndicator<T> _$MainPaintObjectIndicatorFromJson<T extends Indicator<IIndicatorKey>>(
+        Map<String, dynamic> json) =>
+    MainPaintObjectIndicator<T>(
+      size: const SizeConverter().fromJson(json['size'] as Map<String, dynamic>),
+      padding: const EdgeInsetsConverter().fromJson(json['padding'] as Map<String, dynamic>),
+      drawBelowTipsArea: json['drawBelowTipsArea'] as bool? ?? false,
+      children:
+          (json['children'] as List<dynamic>?)?.map((e) => const IIndicatorKeyConvert().fromJson(e as String)).toSet(),
+    )..height = (json['height'] as num).toDouble();
 
-Map<String, dynamic>
-    _$MainPaintObjectIndicatorToJson<T extends Indicator<IIndicatorKey>>(
-            MainPaintObjectIndicator<T> instance) =>
-        <String, dynamic>{
-          'padding': const EdgeInsetsConverter().toJson(instance.padding),
-          'size': const SizeConverter().toJson(instance.size),
-          'height': instance.height,
-          'drawBelowTipsArea': instance.drawBelowTipsArea,
-          'children': instance.children
-              .map(const IIndicatorKeyConvert().toJson)
-              .toList(),
-        };
+Map<String, dynamic> _$MainPaintObjectIndicatorToJson<T extends Indicator<IIndicatorKey>>(
+        MainPaintObjectIndicator<T> instance) =>
+    <String, dynamic>{
+      'padding': const EdgeInsetsConverter().toJson(instance.padding),
+      'size': const SizeConverter().toJson(instance.size),
+      'height': instance.height,
+      'drawBelowTipsArea': instance.drawBelowTipsArea,
+      'children': instance.children.map(const IIndicatorKeyConvert().toJson).toList(),
+    };

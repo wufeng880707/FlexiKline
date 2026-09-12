@@ -177,8 +177,7 @@ Future<void> _spawn<Q, R>(_IsolateConfiguration<Q, R> configuration) async {
   late final List<dynamic> computationResult;
 
   try {
-    computationResult =
-        _buildSuccessResponse(await configuration.applyAndTime());
+    computationResult = _buildSuccessResponse(await configuration.applyAndTime());
   } catch (e, s) {
     computationResult = _buildErrorResponse(e, s);
   }

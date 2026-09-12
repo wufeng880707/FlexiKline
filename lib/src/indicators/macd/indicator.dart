@@ -58,7 +58,7 @@ class _MACDCalculator extends ComputedIndicatorCalculator<MACDIndicator> with Ma
 }
 
 class MACDPaintObject<T extends MACDIndicator> extends ComputedPaintObject<T>
-    with MacdDataMixin<T>, PaintYAxisTicksMixin, PaintYAxisTicksOnCrossMixin {
+    with MacdDataMixin<T>, PaintGridTicksMixin, PaintYAxisTicksOnCrossMixin {
   MACDPaintObject();
 
   @override
@@ -77,8 +77,7 @@ class MACDPaintObject<T extends MACDIndicator> extends ComputedPaintObject<T>
     if (settingConfig.showYAxisTick) {
       paintYAxisTicks(
         canvas,
-        size,
-        tickCount: indicator.tickCount,
+        dys: resolveHorizontalDys(GridTickMode.count(indicator.tickCount)),
         precision: indicator.calcParam.precision,
       );
     }

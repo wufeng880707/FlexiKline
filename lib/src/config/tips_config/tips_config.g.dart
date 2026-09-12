@@ -109,16 +109,11 @@ TipsConfig _$TipsConfigFromJson(Map<String, dynamic> json) => TipsConfig(
       isShow: json['isShow'] as bool? ?? true,
       lineWidth: (json['lineWidth'] as num?)?.toDouble(),
       style: json['style'] == null
-          ? const TextStyle(
-              fontSize: defaultTextSize,
-              overflow: TextOverflow.ellipsis,
-              height: defaultTipsTextHeight)
-          : const TextStyleConverter()
-              .fromJson(json['style'] as Map<String, dynamic>),
+          ? const TextStyle(fontSize: defaultTextSize, overflow: TextOverflow.ellipsis, height: defaultTipsTextHeight)
+          : const TextStyleConverter().fromJson(json['style'] as Map<String, dynamic>),
     );
 
-Map<String, dynamic> _$TipsConfigToJson(TipsConfig instance) =>
-    <String, dynamic>{
+Map<String, dynamic> _$TipsConfigToJson(TipsConfig instance) => <String, dynamic>{
       'label': instance.label,
       if (instance.precision case final value?) 'precision': value,
       'isShow': instance.isShow,

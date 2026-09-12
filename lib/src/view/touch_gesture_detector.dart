@@ -15,16 +15,15 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
-import '../constant.dart';
 import '../extension/functions_ext.dart';
 import '../extension/geometry_ext.dart';
 import '../framework/chart/indicator.dart';
-import '../model/gesture_data.dart';
+import '../framework/draw/overlay.dart';
 import '../utils/algorithm_util.dart';
-import 'flexi_gesture_owner.dart';
-import 'flexi_long_press_gesture_recognizer.dart';
-import 'flexi_scale_gesture_recognizer.dart';
 import 'gesture_detector_widget.dart';
+import 'touch_gesture_owner.dart';
+import 'touch_long_press_gesture_recognizer.dart';
+import 'touch_scale_gesture_recognizer.dart';
 
 class TouchGestureDetector extends GestureDetectorWidget {
   const TouchGestureDetector({
@@ -47,11 +46,11 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
   /// 不必逐个核对标志位是否都复位了。「有手势在进行」的判据见 [_TouchSession.isActive]。
   _TouchSession? _session;
 
-  /// 长按监听数据。
+  /// 长按的上一帧位置，帧间增量的基准；非空即代表长按已向业务侧认领。
   ///
   /// 不进 [_session] 有两个理由：长按赢下竞技场即意味着 Scale 被 reject，与归属驱动互斥；
   /// 它的收尾在 [onLongPressEnd]，晚于活跃指针归零。
-  GestureData? _longData;
+  Offset? _longPressLast;
 
   /// 外层可滚动容器的裁决阈值，也是兜底归属的抢占阈值。
   ///
@@ -64,7 +63,7 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
   Widget build(BuildContext context) {
     // [RawGestureDetector] 不像 [GestureDetector] 那样自动注入 gestureSettings, 必须
     // 逐个识别器手动注入: 漏了会让所有识别器退回框架常量, 丢掉平台适配, 并让
-    // [FlexiScaleGestureRecognizer] 的抢占阈值按 kTouchSlop 而非设备值计算。
+    // [TouchScaleGestureRecognizer] 的抢占阈值按 kTouchSlop 而非设备值计算。
     final gestureSettings = MediaQuery.maybeGestureSettingsOf(context);
     return Listener(
       key: const ValueKey('TouchListener'),
@@ -95,8 +94,8 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
           ),
 
           /// 长按
-          FlexiLongPressGestureRecognizer: GestureRecognizerFactoryWithHandlers<FlexiLongPressGestureRecognizer>(
-            () => FlexiLongPressGestureRecognizer(
+          TouchLongPressGestureRecognizer: GestureRecognizerFactoryWithHandlers<TouchLongPressGestureRecognizer>(
+            () => TouchLongPressGestureRecognizer(
               debugOwner: this,
               // 无副作用: deadline 到点时只读已判定的归属。
               shouldYieldToOwner: () => _session?.owner?.suppressesLongPress == true,
@@ -109,8 +108,8 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
           ),
 
           /// 移动 缩放
-          FlexiScaleGestureRecognizer: GestureRecognizerFactoryWithHandlers<FlexiScaleGestureRecognizer>(
-            () => FlexiScaleGestureRecognizer(
+          TouchScaleGestureRecognizer: GestureRecognizerFactoryWithHandlers<TouchScaleGestureRecognizer>(
+            () => TouchScaleGestureRecognizer(
               debugOwner: this,
               claimSlopFactor: gestureConfig.dragClaimSlopFactor,
               // 两个回调都必须无副作用: 归属只由 [onPointerDown] / [onPointerMove] 按第一指
@@ -120,7 +119,7 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
               // cross / draw / 命中手柄时不抢」, 会为 zoom 抢下竞技场却由别人驱动, 而 Tap 已
               // 被 reject —— 点一下既退不出十字线也不做任何事。
               shouldClaimOnDown: (position) {
-                return FlexiGestureOwner.resolveLanded(controller, position) == FlexiGestureOwner.zoomSlider;
+                return TouchGestureOwner.resolveLanded(controller, position) == TouchGestureOwner.zoomSlider;
               },
               shouldClaimOnSlop: () => _session?.owner != null,
             ),
@@ -159,7 +158,7 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
     final session = _session = _TouchSession(event);
     // initialSpan 保持 0: 单指的 span 恒为 0。
     session.pointers[event.pointer] = position;
-    final owner = session.owner = FlexiGestureOwner.resolveLanded(controller, position);
+    final owner = session.owner = TouchGestureOwner.resolveLanded(controller, position);
     if (owner != null) logd('onPointerDown owner:${owner.name} position:$position');
   }
 
@@ -171,7 +170,7 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
   /// 兜底判定放在这里而非 recognizer：外层 [Listener] 在命中路径中先于 `GestureBinding`
   /// 收到同一个 move 事件，「本事件判定、本事件抢占」因此成立；而外层 Scrollable 的识别器
   /// 在 `pointerRouter` 里排在图表之后，同一事件内图表先赢。判定出归属即满足
-  /// [FlexiScaleGestureRecognizer] 的抢占条件（[_hitSlop] 恒大于它的 claimSlop）。竞技场
+  /// [TouchScaleGestureRecognizer] 的抢占条件（[_hitSlop] 恒大于它的 claimSlop）。竞技场
   /// 已被外层赢下时判定照样执行，此时抢占是空操作、`onScaleStart` 也不会来。
   void onPointerMove(PointerMoveEvent event) {
     final session = _session;
@@ -180,7 +179,7 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
     if (event.pointer == session.pointer) session.latestPosition = event.localPosition;
     if (session.owner != null) return;
 
-    final owner = FlexiGestureOwner.resolveChartFallback(
+    final owner = TouchGestureOwner.resolveChartFallback(
       controller,
       delta: session.delta,
       spanDelta: session.spanDelta,
@@ -205,13 +204,13 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
 
     final owner = session.owner;
     if (owner != null && owner.isChartFallback) {
-      // 兜底族的收尾要用 recognizer 维护的抬手速度, 交给紧随其后的 [onScaleEnd]。drive 为空
+      // 兜底族的收尾要用 recognizer 维护的抬手速度, 交给紧随其后的 [onScaleEnd]。锚点为空
       // 说明上一段已提交、剩余指针又没再移动, 不会再有 onScaleEnd。惯性不可能
       // 发生, 但 session 级的 loadMore 仍要在这里补上。
-      if (session.drive != null) return;
+      if (session.anchor != null) return;
       controller.checkAndLoadMoreCandlesWhenPanEnd();
-    } else if (session.drive != null) {
-      // 落点族就地收尾。drive 为空即归属已定却没抢赢竞技场(落点被双击吃掉、down 后立即
+    } else if (session.anchor != null) {
+      // 落点族就地收尾。锚点为空即归属已定却没抢赢竞技场(落点被双击吃掉、down 后立即
       // cancel), 无需收尾, session 随下面一行整体丢弃。
       _finishSession(session, velocity: Offset.zero);
     }
@@ -220,20 +219,44 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
 
   /// 点击
   void onTapUp(TapUpDetails details) {
-    if (handleDrawTapUp(
-      details,
-      drawingOffset: () => drawState.pointerOffset,
-      onDrawingConfirm: (data) {
-        controller.onDrawConfirm(data);
-        // 绘制点凑齐后状态转为 Editing, 本次点击的手势序列到此结束。
-        if (drawState.isEditing) data.end();
-      },
-      onEditingConfirm: (data) {
-        controller.onDrawConfirm(data);
-        data.end();
-      },
-    )) {
-      return;
+    if (controller.isDrawVisible) {
+      switch (drawState) {
+        case Drawing():
+          final pointerOffset = drawState.pointerOffset;
+          if (pointerOffset != null && pointerOffset.isFinite) {
+            logd('onTapUp draw(drawing) confirm pointer:$pointerOffset');
+            controller.onDrawConfirm(pointerOffset);
+          }
+          return;
+        case Editing():
+          final offset = details.localPosition;
+          final object = controller.hitTestDrawObject(offset);
+          if (object != null && object != drawState.object) {
+            logd('onTapUp draw(editing) switch object:$object');
+            controller.onDrawSelect(object);
+          } else {
+            logd('onTapUp draw(editing) confirm offset:$offset');
+            controller.onDrawConfirm(offset);
+          }
+          return;
+        case Exited():
+          if (controller.drawConfig.allowSelectWhenExit) {
+            final object = controller.hitTestDrawObject(details.localPosition);
+            if (object != null) {
+              logd('onTapUp draw(exited) select object:$object');
+              controller.onDrawSelect(object);
+              return;
+            }
+          }
+          break;
+        case Prepared():
+          final object = controller.hitTestDrawObject(details.localPosition);
+          if (object != null) {
+            logd('onTapUp draw(prepared) select object:$object');
+            controller.onDrawSelect(object);
+            return;
+          }
+      }
     }
 
     if (controller.onBusinessOverlayTap(details.localPosition)) {
@@ -249,10 +272,9 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
     }
     // }
 
-    logd('onTapUp cross start details:$details');
-    final data = GestureData.tap(details.localPosition);
-    // 未能启动 crossing（点击被当作退出、或数据不可用）即就地结束这次手势数据。
-    if (!controller.onCrossStart(data)) data.end();
+    logd('onTapUp cross toggle details:$details');
+    // 点击语义: 未开则开、已开则关。跟随类输入走 onCrossFollow, 不是这里。
+    controller.onCrossToggle(details.localPosition);
   }
 
   /// 平移/缩放开始：为当前归属建立驱动状态。
@@ -265,19 +287,15 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
     if (landed != null && !landed.isChartFallback) {
       // [ScaleGestureRecognizer] 在指针增减时会先派发一次 onEnd、再于下一次 move 重新
       // onStart, 一轮手势因此被拆成多段。归属独占整个序列, 锚点与业务认领只做第一次。
-      if (session.drive != null) return;
-      final drive = _startDrive(session, landed, focalPoint);
-      if (drive != null) {
-        session.drive = drive;
-        return;
-      }
+      if (session.anchor != null) return;
+      if (_claim(session, landed, focalPoint)) return;
       // 目标在 down 与 start 之间消失(数据刷新令 overlay 或 PaintObject 不复存在)。
       // 竞技场已抢到、外层已被 reject, 废掉手势等于白拿, 降级为图表兜底。
       logd('onScaleStart owner:${landed.name} claim failed, fallback to chart.');
     }
 
     // 落点无归属，或原目标在 down 与 start 之间消失时，沿用既有图表兜底。
-    _stopPositionAnimation();
+    stopPositionAnimation();
     // 按意图分派而非按指数(`pointerCount > 1`): 双指同向横向移动时 span 未变, 判成缩放会让
     // `details.scale` 恒等于 1.0, 图表赢了竞技场却原地不动。
     //
@@ -286,105 +304,74 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
     // (单指 span 恒为 0, 缩放再不响应, 也不肯退回平移)。
     //
     // 判定不出来时仍归平移: 竞技场已由原生阈值赢下, 平移好过原地不动。
-    final owner = FlexiGestureOwner.resolveChartFallback(
+    final owner = TouchGestureOwner.resolveChartFallback(
           controller,
           delta: session.delta,
           spanDelta: session.spanDelta,
           hitSlop: _hitSlop,
         ) ??
-        FlexiGestureOwner.chartPan;
+        TouchGestureOwner.chartPan;
     session.owner = owner;
-    session.drive = _startDrive(session, owner, focalPoint);
+    _claim(session, owner, focalPoint);
   }
 
-  /// 打断进行中的位置动画（惯性平移或指定日期定位），并归位它写下的平移平滑因子。
+  /// 缓存在 session 上的锚定位置，一轮 pointer session 只解析一次。
   ///
-  /// [animateToPosition] 的 `onCompleted` 只在动画自然跑完时执行，被打断时不会。而动画每帧
-  /// 都经 [ChartBinding.onChartMove] 写入 `_panSmoothFactor`，不归位会让 Y 轴的 minMax 一直
-  /// 走插值、且 `clipRect` 停在 `canvasRect` 而非 `mainRect`。
-  void _stopPositionAnimation() {
-    if (animationController == null) return;
-    cancelPositionAnimation();
-    controller.onPanEnd();
-  }
+  /// 每段按新落点重解析会让「双指缩放抬起一指再张开」时锚点从 middle 跳到 left。
+  ScalePosition _resolveScalePosition(_TouchSession session, double focalDx) =>
+      session.resolvedScalePosition ??= resolveScalePosition(focalDx);
 
-  /// 解析缩放的锚定位置：[ScalePosition.auto] 按落点所在的三分之一区域就近锚定。
+  /// 为 [owner] 解析锚点并向业务侧认领目标，成功则写入 [_TouchSession.anchor]。
   ///
-  /// 结果缓存在 session 上，一轮 pointer session 只解析一次。每段按新落点重解析会让「双指
-  /// 缩放抬起一指再张开」时锚点从 middle 跳到 left。
-  ScalePosition _resolveScalePosition(_TouchSession session, double focalDx) {
-    final resolved = session.resolvedScalePosition;
-    if (resolved != null) return resolved;
-
-    final configured = gestureConfig.scalePosition;
-    if (configured != ScalePosition.auto) return session.resolvedScalePosition = configured;
-    final third = controller.canvasRect.width / 3;
-    if (focalDx < third) return session.resolvedScalePosition = ScalePosition.left;
-    if (focalDx > third + third) return session.resolvedScalePosition = ScalePosition.right;
-    return session.resolvedScalePosition = ScalePosition.middle;
-  }
-
-  /// 为 [owner] 建立驱动状态：手势数据与位移锚点，并向业务侧认领目标。
+  /// 返回 false 表示锚点或目标已失效（只发生在落点族），调用方应降级为图表兜底。
   ///
-  /// 返回 null 表示锚点或目标已失效（只发生在落点族），调用方应降级为图表兜底。
-  ///
-  /// [GestureData] 的类型不只是标签：`isPan` / `isMove` / `isScale` 会改变下游行为，最典型
-  /// 的是 [ChartBinding.onChartMove] 只在 `isMove` 时消费 dy。
-  ///
-  /// case 顺序与 [FlexiGestureOwner] 的声明顺序一致，而声明顺序就是归属优先级；
+  /// case 顺序与 [TouchGestureOwner] 的声明顺序一致，而声明顺序就是归属优先级；
   /// [onScaleUpdate] 与 [_finishSession] 的 switch 同序，任一归属的三段生命周期落在同一位置。
   ///
   /// [owner] 恒为 `session.owner` 的非空形式；[fallbackOrigin] 只有兜底族会用到。
-  ({GestureData data, Offset origin})? _startDrive(
+  bool _claim(
     _TouchSession session,
-    FlexiGestureOwner owner,
+    TouchGestureOwner owner,
     Offset fallbackOrigin,
   ) {
     final down = session.downPosition;
     // 兜底族的锚点是多指质心(缩放必须如此, 平移用质心也更抗抖); 落点族的锚点由归属自己给出,
     // 为 null 即目标已消失。
     final origin = owner.isChartFallback ? fallbackOrigin : owner.resolveAnchor(controller, down);
-    if (origin == null) return null;
+    if (origin == null) return false;
 
     switch (owner) {
-      case FlexiGestureOwner.drawDrawing:
-        return (data: GestureData.pan(origin), origin: origin);
-      case FlexiGestureOwner.businessOverlay:
-        final data = GestureData.pan(origin);
-        if (!controller.onBusinessOverlayDragStart(data)) return null;
-        logd('onScaleStart businessOverlay drag down:$down');
-        _stopPositionAnimation();
-        return (data: data, origin: origin);
-      case FlexiGestureOwner.drawEditing:
+      case TouchGestureOwner.drawDrawing:
+      case TouchGestureOwner.cross:
+      case TouchGestureOwner.zoomSlider:
+        break;
+      case TouchGestureOwner.drawEditing:
         // 命中与位移基准都取按下位置, 两个理由缺一不可:
         // 1. 命中准: 识别时刻位置距按下点相差一个 slop, 远超
         //    [DrawConfig.hitTestMinDistance] 的 10px, 沿线方向之外必然脱靶。
-        // 2. 跟手: [DrawBinding.onDrawMoveUpdate] 整体平移吃的是 `data.delta`, 以按下
-        //    位置为基准时首帧 delta 恰好补上按下到识别之间的真实位移; 换成识别位置则
-        //    首帧为 0, 线永久滞后一个 slop。
+        // 2. 跟手: [DrawBinding.onDrawMoveUpdate] 整体平移吃的是帧间增量, 以按下位置为
+        //    基准时首帧增量恰好补上按下到识别之间的真实位移; 换成识别位置则首帧为 0,
+        //    线永久滞后一个 slop。
         logd('onScaleStart draw > down:$down');
-        final data = GestureData.pan(origin);
-        if (!controller.onDrawMoveStart(data)) return null;
-        return (data: data, origin: origin);
-      case FlexiGestureOwner.cross:
-        return (data: GestureData.tap(origin), origin: origin);
-      case FlexiGestureOwner.paintObject:
-        if (!controller.onPaintObjectDragStart(down)) return null;
+        if (!controller.onDrawMoveStart(origin)) return false;
+      case TouchGestureOwner.businessOverlay:
+        if (!controller.onBusinessOverlayDragStart(down)) return false;
+        logd('onScaleStart businessOverlay drag down:$down');
+        stopPositionAnimation();
+      case TouchGestureOwner.paintObject:
+        if (!controller.onPaintObjectDragStart(down)) return false;
         logd('onScaleStart paintObject drag down:$down');
-        _stopPositionAnimation();
-        return (data: GestureData.pan(origin), origin: origin);
-      case FlexiGestureOwner.zoomSlider:
-        return (data: GestureData.zoom(origin), origin: origin);
-      case FlexiGestureOwner.zoomingMove:
-        return (data: GestureData.move(origin), origin: origin);
-      case FlexiGestureOwner.chartScale:
-        final position = _resolveScalePosition(session, origin.dx);
-        logd('onScaleStart scale $position focal:$origin');
-        return (data: GestureData.scale(origin, position: position), origin: origin);
-      case FlexiGestureOwner.chartPan:
+        stopPositionAnimation();
+      case TouchGestureOwner.chartScale:
+        logd('onScaleStart scale ${_resolveScalePosition(session, origin.dx)} focal:$origin');
+      case TouchGestureOwner.chartPan:
         logd('onScaleStart pan focal:$origin');
-        return (data: GestureData.pan(origin), origin: origin);
     }
+
+    session.anchor = origin;
+    session.lastDrive = origin;
+    session.lastScale = 1.0;
+    return true;
   }
 
   /// 平移/缩放中...
@@ -392,59 +379,54 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
   /// 注册时挂了 `throttleOnFps`，所以这里每帧最多执行一次。
   void onScaleUpdate(ScaleUpdateDetails details) {
     final session = _session;
-    final drive = session?.drive;
+    final anchor = session?.anchor;
     final owner = session?.owner;
-    if (session == null || drive == null || owner == null) {
-      logd('onScaleUpdate no drive! details:$details');
+    if (session == null || anchor == null || owner == null) {
+      logd('onScaleUpdate not claimed! details:$details');
       return;
     }
 
     if (!owner.isChartFallback) {
       // 落点族的坐标恒为「锚点 + 第一指总位移」。不逐帧累加增量: 本方法挂了节流, 累加会随
       // 被丢弃的中间调用一起丢位移。
-      final data = drive.data;
-      final newOffset = drive.origin + session.delta;
+      final newOffset = anchor + session.delta;
       switch (owner) {
-        case FlexiGestureOwner.drawDrawing:
-          data.update(newOffset);
-          controller.onDrawUpdate(data);
-        case FlexiGestureOwner.businessOverlay:
-          data.update(newOffset);
-          controller.onBusinessOverlayDragUpdate(data);
-        case FlexiGestureOwner.drawEditing:
-          data.update(newOffset);
-          controller.onDrawMoveUpdate(data);
-        case FlexiGestureOwner.cross:
-          data.update(newOffset.clamp(controller.canvasRect));
-          controller.onCrossUpdate(data);
-        case FlexiGestureOwner.paintObject:
+        case TouchGestureOwner.drawDrawing:
+          controller.onDrawUpdate(newOffset);
+          session.lastDrive = newOffset;
+        case TouchGestureOwner.drawEditing:
+          controller.onDrawMoveUpdate(newOffset, newOffset - session.lastDrive);
+          session.lastDrive = newOffset;
+        case TouchGestureOwner.businessOverlay:
+          controller.onBusinessOverlayDragUpdate(newOffset, newOffset - session.lastDrive);
+          session.lastDrive = newOffset;
+        case TouchGestureOwner.cross:
+          final clamped = newOffset.clamp(controller.canvasRect);
+          controller.onCrossUpdate(clamped);
+          session.lastDrive = clamped;
+        case TouchGestureOwner.paintObject:
           // 不做区域钳制: 是否限制在图表内由绘制对象自行决定.
-          data.update(newOffset);
-          controller.onPaintObjectDragUpdate(data);
-        case FlexiGestureOwner.zoomSlider:
-          data.update(newOffset);
+          controller.onPaintObjectDragUpdate(newOffset, newOffset - session.lastDrive);
+          session.lastDrive = newOffset;
+        case TouchGestureOwner.zoomSlider:
+          final dyDelta = newOffset.dy - session.lastDrive.dy;
+          session.lastDrive = newOffset;
           if (session.zoomStarted) {
-            controller.onChartZoomUpdate(data);
-          } else if (data.dyDelta.abs() >= gestureConfig.zoomStartMinDistance &&
-              controller.onChartZoomStart(newOffset, false)) {
+            controller.onChartZoomUpdate(newOffset.dy);
+          } else if (dyDelta.abs() >= gestureConfig.zoomStartMinDistance && controller.onChartZoomStart(newOffset)) {
             // 抢占决定「手势归 zoom」, zoomStartMinDistance 决定「缩放何时真正开始」,
             // 两个阈值语义不同, 不合并。
-            _stopPositionAnimation();
+            stopPositionAnimation();
             session.zoomStarted = true;
           }
-        case FlexiGestureOwner.zoomingMove:
-          _stopPositionAnimation();
-          data.update(newOffset);
-          controller.onChartMove(data);
         // 到不了这里: 兜底归属的位置来源是多指质心, 由下面的分支驱动。
-        case FlexiGestureOwner.chartScale || FlexiGestureOwner.chartPan:
+        case TouchGestureOwner.chartScale || TouchGestureOwner.chartPan:
           break;
       }
       return;
     }
 
     // 兜底族的位置来源是多指质心, 不是第一指。
-    final data = drive.data;
     final position = details.localFocalPoint;
 
     // chartPan 单向切到 chartScale: 双指刚落下、还没张开就横向移了一点会被判为 chartPan,
@@ -452,42 +434,42 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
     // 失效。反向不切: 缩放一旦开始, 中途转平移会让 initialSpan 基准失去意义; 抬起一指
     // 是另一回事, 指针数量变化会重新派发 start 由 [onScaleStart] 重判。
     //
-    // 阈值用 [kScaleSlop] 而非 [FlexiGestureOwner.resolveChartFallback] 的抢占判据: 两者
+    // 阈值用 [kScaleSlop] 而非 [TouchGestureOwner.resolveChartFallback] 的抢占判据: 两者
     // 语义不同, 不要合并。抢占要跟外层可滚动容器赛跑、必须灵敏; 族内切换要稳, 过敏会让
     // 平移中途乱缩放 —— 此刻竞技场早已赢下, 没有赛跑对手。
-    if (owner == FlexiGestureOwner.chartPan && gestureConfig.enableScale && session.spanDelta.abs() > kScaleSlop) {
-      final scalePosition = _resolveScalePosition(session, position.dx);
-      logd('onScaleUpdate pan > scale $scalePosition focal:$position');
-      session.owner = FlexiGestureOwner.chartScale;
-      data.end();
+    if (owner == TouchGestureOwner.chartPan && gestureConfig.enableScale && session.spanDelta.abs() > kScaleSlop) {
+      logd('onScaleUpdate pan > scale ${_resolveScalePosition(session, position.dx)} focal:$position');
+      session.owner = TouchGestureOwner.chartScale;
       // 平移阶段留下的平滑因子必须归位: 缩放的收尾不调 onPanEnd, 否则它会一直残留。
       controller.onPanEnd();
-      session.drive = (
-        data: GestureData.scale(
-          position,
-          // 以切换时刻的实际缩放为基准: 从 1.0 起算会把按下到切换之间的间距变化一次性吃掉。
-          scale: scaledDecelerate(details.scale),
-          position: scalePosition,
-        ),
-        origin: position,
-      );
-      // 本帧只切换: 新建的 data 其 scaleDelta 恒为 0, [ChartBinding.onChartScale] 拿它算不出
-      // 任何宽度变化, 驱动要等下一帧。
+      session.anchor = position;
+      session.lastDrive = position;
+      // 以切换时刻的实际缩放为基准: 从 1.0 起算会把按下到切换之间的间距变化一次性吃掉。
+      session.lastScale = scaledDecelerate(details.scale);
+      // 本帧只切换: 增量基准刚重设, 本帧增量恒为 0, 算不出任何宽度变化, 驱动要等下一帧。
       return;
     }
 
-    // 按归属分派, 不看 [GestureData] 的类型: 类型由归属在 [onScaleStart] 决定, 再照类型分派
+    // 按归属分派, 不按输入设备或指针数: 归属已在 [onScaleStart] 判定, 再照别的判据分派
     // 一次只会多出一套要保持同步的判据。
-    if (owner == FlexiGestureOwner.chartScale) {
+    if (owner == TouchGestureOwner.chartScale) {
       final newScale = scaledDecelerate(details.scale);
-      final change = details.scale - data.scale;
-      if (change.abs() > 0.01) {
-        data.update(position, newScale: newScale);
-        controller.onChartScale(data);
+      if ((newScale - session.lastScale).abs() > 0.01) {
+        controller.onChartScaleBy(
+          newScale - session.lastScale,
+          position: _resolveScalePosition(session, position.dx),
+          focalDx: position.dx,
+        );
+        session.lastScale = newScale;
+        session.lastDrive = position;
       }
     } else {
-      data.update(position.clamp(controller.canvasRect), newScale: details.scale);
-      controller.onChartMove(data, gestureConfig.tolerance.effectivePanSmoothFactor);
+      final clamped = position.clamp(controller.canvasRect);
+      controller.onChartMove(
+        clamped - session.lastDrive,
+        smoothFactor: gestureConfig.tolerance.effectivePanSmoothFactor,
+      );
+      session.lastDrive = clamped;
     }
   }
 
@@ -504,20 +486,18 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
     final session = _session;
     if (session == null) return;
     final owner = session.owner;
-    final drive = session.drive;
-    if (owner == null || !owner.isChartFallback || drive == null) return;
+    if (owner == null || !owner.isChartFallback || session.anchor == null) return;
 
     // candleWidth 按段落库: 双指缩放后抬起一指, 本段缩放的结果就该定下来。
-    final isScale = owner == FlexiGestureOwner.chartScale;
+    final isScale = owner == TouchGestureOwner.chartScale;
     if (isScale) controller.onChartScaleEnd();
 
     if (details.pointerCount > 0) {
       logd('onScaleEnd segment end, ${details.pointerCount} pointer(s) left.');
-      // 平移写进的平滑因子同样按段归位; 下一段由 [onScaleStart] 重判归属并重建 drive。
+      // 平移写进的平滑因子同样按段归位; 下一段由 [onScaleStart] 重判归属并重新认领。
       if (!isScale) controller.onPanEnd();
-      drive.data.end();
       // 置空即宣告「本段已提交」: 指针随后归零时 [_pointerEnd] 据此知道不会再有最终 onEnd。
-      session.drive = null;
+      session.anchor = null;
       return;
     }
 
@@ -535,89 +515,68 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
   /// 就提前提交；而最终一次 onEnd 还可能缺席（上一段结束后剩余指针没再移动就抬起）。它的
   /// 收尾又不需要抬手速度，所以指针归零是更可靠的落点。
   ///
-  /// case 顺序与 [_startDrive]、[onScaleUpdate] 一致，即 [FlexiGestureOwner] 的声明顺序。
+  /// case 顺序与 [_startDrive]、[onScaleUpdate] 一致，即 [TouchGestureOwner] 的声明顺序。
   void _finishSession(_TouchSession session, {required Offset velocity}) {
-    final drive = session.drive;
     final owner = session.owner;
-    if (drive == null || owner == null) return;
+    if (session.anchor == null || owner == null) return;
 
     switch (owner) {
-      case FlexiGestureOwner.drawDrawing:
+      case TouchGestureOwner.drawDrawing:
         // 拖动只移动当前绘制点, 不确认它: 确认是独立的一次点击, 由 Tap 赢下竞技场后经
         // [onTapUp] 完成。抢占前也是这个语义 —— [TapGestureRecognizer] 的
         // `postAcceptSlopTolerance` 就是 `touchSlop`, 位移越过它之后 Tap 会自我 reject 并
         // 停止跟踪, `onTapUp` 根本不会来, 所以拖完从来不确认。
         break;
-      case FlexiGestureOwner.businessOverlay:
+      case TouchGestureOwner.drawEditing:
+        controller.onDrawMoveEnd();
+      case TouchGestureOwner.businessOverlay:
         if (session.canceled) {
           controller.onBusinessOverlayDragCancel();
         } else {
           controller.onBusinessOverlayDragEndAction();
         }
-      case FlexiGestureOwner.drawEditing:
-        controller.onDrawMoveEnd();
-      case FlexiGestureOwner.cross:
+      case TouchGestureOwner.cross:
         // 不关闭十字线: cross 是「点击进入、再次点击退出」的模式, 中间的平移只移动十字线。
         break;
-      case FlexiGestureOwner.paintObject:
+      case TouchGestureOwner.paintObject:
         // 本轮出现过 Cancel 即回滚: 系统接管了手势, 用户并未确认这次拖动。
         if (session.canceled) {
           controller.onPaintObjectDragCancel();
         } else {
           controller.onPaintObjectDragEnd();
         }
-      case FlexiGestureOwner.zoomSlider:
+      case TouchGestureOwner.zoomSlider:
         if (session.zoomStarted) controller.onChartZoomEnd();
-      case FlexiGestureOwner.zoomingMove:
-        // 无需收尾。
-        break;
-      case FlexiGestureOwner.chartScale:
+      case TouchGestureOwner.chartScale:
         controller.checkAndLoadMoreCandlesWhenPanEnd();
-      case FlexiGestureOwner.chartPan:
-        // 惯性分支要等动画跑完才结束手势数据, 所以自行收尾。
-        _finishChartPan(session, drive.data, velocity.dx);
-        return;
+      case TouchGestureOwner.chartPan:
+        _finishChartPan(session, velocity.dx);
     }
-    drive.data.end();
   }
 
   /// chartPan 的 session 收尾：够条件就按抬手速度做惯性平移，否则就地结束。
   ///
   /// 两条路径都要检查 loadMore，惯性路径额外把预测的终点传进去，让预加载提前发生。
-  void _finishChartPan(_TouchSession session, GestureData data, double velocity) {
-    final tolerance = gestureConfig.tolerance;
-    final panDistance = velocity * tolerance.distanceFactor;
-    final panDuration = calcuInertialPanDuration(panDistance, maxDuration: tolerance.maxDuration);
-    // 本轮出现过 PointerCancel 即不惯性: cancel 意味着系统接管了手势(来电、系统返回、父级
-    // 抢占), 手指并非主动甩出去, 继续滚动是错的。
-    final canInertialPan = !session.canceled &&
-        gestureConfig.enableInertialPan &&
-        controller.klineData.isNotEmpty &&
-        !(velocity < 0 && !controller.canPanRTL) &&
-        !(velocity > 0 && !controller.canPanLTR) &&
-        // 平移距离为 0 或不足 1ms, 无需继续平移。
-        panDistance.abs() >= precisionError &&
-        panDuration > 1;
+  void _finishChartPan(_TouchSession session, double velocity) {
+    final inertial = resolveInertialPan(velocity, canceled: session.canceled);
 
-    if (!canInertialPan) {
+    if (inertial == null) {
       logd('_finishChartPan no inertial movement, velocity:$velocity canceled:${session.canceled}');
-      data.end();
       controller.onPanEnd();
       controller.checkAndLoadMoreCandlesWhenPanEnd();
       return;
     }
 
-    controller.checkAndLoadMoreCandlesWhenPanEnd(panDistance: panDistance, panDuration: panDuration);
-    logi('_finishChartPan inertial movement, velocity:$velocity distance:$panDistance duration:$panDuration');
-    final from = data.offset.dx;
-    // 手势数据在动画启动前就结束: 动画自带一份 GestureData 驱动 onChartMove, 不消费这一份。
-    // 放进 onCompleted 则动画被打断时(走 TickerCanceled)永远不执行。
-    data.end();
+    final (:distance, :duration) = inertial;
+    controller.checkAndLoadMoreCandlesWhenPanEnd(panDistance: distance, panDuration: duration);
+    logi('_finishChartPan inertial movement, velocity:$velocity distance:$distance duration:$duration');
+    // 动画自带差分游标驱动 onChartMove, 不消费 session 的状态。
+    final from = session.lastDrive.dx;
     animateToPosition(
       from,
-      from + panDistance,
-      panDuration: Duration(milliseconds: panDuration),
-      tolerance: tolerance,
+      from + distance,
+      panDuration: Duration(milliseconds: duration),
+      tolerance: gestureConfig.tolerance,
       onCompleted: controller.onPanEnd,
     );
   }
@@ -631,10 +590,10 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
       return;
     }
 
-    final businessLongData = GestureData.long(details.localPosition);
-    if (controller.businessOverlayState.isEditing && controller.onBusinessOverlayDragStart(businessLongData)) {
+    final position = details.localPosition;
+    if (controller.businessOverlayState.isEditing && controller.onBusinessOverlayDragStart(position)) {
       logd('onLongPressStart businessOverlay drag > details:$details');
-      _longData = businessLongData;
+      _longPressLast = position;
     } else if (controller.isDrawVisible && drawState.isOngoing) {
       if (drawState.isDrawing) {
         // 未完成的暂不允许移动
@@ -642,46 +601,38 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
       }
       if (drawState.object?.lock == true) return;
       logd('onLongPressStart draw > details:$details');
-      _longData = GestureData.long(details.localPosition);
-      final result = controller.onDrawMoveStart(_longData!);
-      if (!result) {
-        _longData?.end();
-        _longData = null;
-      }
-    } else if (!controller.isCrossing && controller.onGridResizeStart(details.localPosition)) {
+      if (controller.onDrawMoveStart(position)) _longPressLast = position;
+    } else if (!controller.isCrossing && controller.onGridResizeStart(position)) {
       logd('onLongPressStart move > details:$details');
-      _longData = GestureData.long(details.localPosition);
+      _longPressLast = position;
     } else {
       logd('onLongPressStart cross > details:$details');
-      _longData = GestureData.long(details.localPosition);
-      final result = controller.onCrossStart(_longData!);
-      if (!result) {
-        _longData?.end();
-        _longData = null;
-      }
+      // 长按到此处必然未在 crossing(方法开头已守卫), 所以 toggle 恒为「开启」。
+      if (controller.onCrossToggle(position)) _longPressLast = position;
     }
   }
 
   void onLongPressMoveUpdate(LongPressMoveUpdateDetails details) {
-    final data = _longData;
-    if (!gestureConfig.enableLongPress || data == null) {
+    final last = _longPressLast;
+    if (!gestureConfig.enableLongPress || last == null) {
       return;
     }
-    // 三条分支共用同一份长按数据, 位置更新与分派无关, 提到分支之前。
-    data.update(details.localPosition);
+    // 三条分支共用同一个差分基准, 位置更新与分派无关, 提到分支之前。
+    final position = details.localPosition;
+    _longPressLast = position;
     if (controller.isDraggingBusinessOverlay) {
-      controller.onBusinessOverlayDragUpdate(data);
+      controller.onBusinessOverlayDragUpdate(position, position - last);
     } else if (controller.isDrawVisible && drawState.isOngoing) {
-      controller.onDrawMoveUpdate(data);
+      controller.onDrawMoveUpdate(position, position - last);
     } else if (controller.isStartDragGrid) {
-      controller.onGridResizeUpdate(data);
+      controller.onGridResizeUpdate(position.dy - last.dy);
     } else {
-      controller.onCrossUpdate(data);
+      controller.onCrossUpdate(position);
     }
   }
 
   void onLongPressEnd(LongPressEndDetails details) {
-    if (!gestureConfig.enableLongPress || _longData == null) {
+    if (!gestureConfig.enableLongPress || _longPressLast == null) {
       logd('onLongPressEnd ignore! > details:$details');
       return;
     }
@@ -699,8 +650,7 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
       // 长按结束, 尝试取消Cross事件.
       controller.requestCancelCross();
     }
-    _longData?.end();
-    _longData = null;
+    _longPressLast = null;
   }
 }
 
@@ -738,17 +688,26 @@ class _TouchSession {
   ///
   /// 本轮内不因业务状态或指针数变化而改变，两处例外都在图表兜底族内：`onScaleStart` 认领
   /// 失败时降级，`onScaleUpdate` 允许 chartPan 单向切到 chartScale。
-  FlexiGestureOwner? owner;
+  TouchGestureOwner? owner;
 
   // ── 业务 ──
 
-  /// 驱动状态：手势数据与位移锚点，在 Scale 赢下竞技场（`onScaleStart`）后建立。
+  /// 位移锚点，在 Scale 赢下竞技场（`onScaleStart`）后建立。
   ///
   /// 非空即代表「已抢赢且已向业务侧认领」，所以不需要额外的 claimed 标志。
   ///
-  /// 落点族的 drive 跨 segment 保持；兜底族的 drive 在 `onScaleEnd(pointerCount > 0)` 置空，
-  /// 因此「兜底族 drive 非空」正是「当前 segment 仍活着、最终 onEnd 必来」的等价物。
-  ({GestureData data, Offset origin})? drive;
+  /// 落点族的锚点跨 segment 保持；兜底族在 `onScaleEnd(pointerCount > 0)` 置空，
+  /// 因此「兜底族锚点非空」正是「当前 segment 仍活着、最终 onEnd 必来」的等价物。
+  Offset? anchor;
+
+  /// 上一帧派给业务的驱动位置，帧间增量的基准。
+  ///
+  /// Controller API 只接受已算好的增量，差分基准因此归手势层持有：一轮手势的起止只有
+  /// 这里知道。与 [anchor] 同时赋值（`onScaleStart`），随 session 整体丢弃。
+  Offset lastDrive = Offset.zero;
+
+  /// 上一帧的缩放比例（decelerated 口径），`onChartScaleBy` 的增量基准。
+  double lastScale = 1.0;
 
   /// 本轮是否出现过 [PointerCancelEvent]。
   ///
@@ -775,7 +734,7 @@ class _TouchSession {
   /// 各指到质心的平均距离，口径与 [ScaleGestureRecognizer] 一致（两指时等于间距的一半）。
   ///
   /// 同口径才能让 [kScaleSlop] 在 chartPan → chartScale 的切换判据里与原生识别器表达同一
-  /// 件事。抢占判据是另一个量纲（指间距变化，见 [FlexiGestureOwner.resolveChartFallback]）。
+  /// 件事。抢占判据是另一个量纲（指间距变化，见 [TouchGestureOwner.resolveChartFallback]）。
   double get span {
     final count = pointers.length;
     if (count < 2) return 0;

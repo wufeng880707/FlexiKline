@@ -52,7 +52,7 @@ class _CCICalculator extends ComputedIndicatorCalculator<CCIIndicator> with CciD
 }
 
 class CCIPaintObject<T extends CCIIndicator> extends ComputedPaintObject<T>
-    with CciDataMixin, PaintYAxisTicksMixin, PaintYAxisTicksOnCrossMixin {
+    with CciDataMixin, PaintGridTicksMixin, PaintYAxisTicksOnCrossMixin {
   CCIPaintObject();
 
   @override
@@ -73,8 +73,7 @@ class CCIPaintObject<T extends CCIIndicator> extends ComputedPaintObject<T>
     if (settingConfig.showYAxisTick) {
       paintYAxisTicks(
         canvas,
-        size,
-        tickCount: indicator.tickCount,
+        dys: resolveHorizontalDys(GridTickMode.count(indicator.tickCount)),
         precision: indicator.calcParam.display.precision,
       );
     }
