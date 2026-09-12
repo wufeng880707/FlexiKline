@@ -452,7 +452,7 @@ flutter test test/repo/okx_ws_test.dart
 
 | 阶段 | 状态 | 记录 |
 | --- | --- | --- |
-| 阶段 0：备份与基线记录 | 未开始 | 等本文档提交后执行 |
+| 阶段 0：备份与基线记录 | 已完成 | 文档提交 `86c4e1f`；工作区干净；创建备份分支 `backup/dev1-before-upstream-v2.5.3-20260912-231932`；当前 HEAD `86c4e1f`，upstream `d78fdab`，merge-base `64033e2` |
 | 阶段 1：执行 upstream 合并 | 未开始 | - |
 | 阶段 2：框架层冲突 | 未开始 | - |
 | 阶段 3：BusinessOverlay 迁移 | 未开始 | - |
