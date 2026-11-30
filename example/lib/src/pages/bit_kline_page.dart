@@ -167,7 +167,7 @@ class _BitKlinePageState extends ConsumerState<BitKlinePage>
 
   void _injectTestBusinessData() {
     final klineData = controller.klineData;
-    if (!klineData.canPaintChart) return;
+    if (klineData.list.isEmpty) return;
 
     // TradeMark (保留在 indicator 体系中)
     if (!controller.hasAddedMainIndicator(tradeMarkIndicatorKey)) {

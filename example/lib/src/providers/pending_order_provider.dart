@@ -53,37 +53,46 @@ class PendingOrderDataManager {
 
 /// 生成模拟委托订单
 List<PendingOrderData> createTestPendingOrders(KlineData klineData) {
-  if (!klineData.canPaintChart || klineData.list.isEmpty) return [];
+  if (klineData.list.isEmpty) return [];
 
   final list = klineData.list;
-  final lastCandle = list.last;
-  final currentPrice = lastCandle.close.toDouble();
   final rng = math.Random(123);
 
-  final range = (lastCandle.high.toDouble() - lastCandle.low.toDouble()).abs();
-  final step = range > 0 ? range : currentPrice * 0.002;
+  // KlineData 按时间倒序保存，首屏默认展示最新区间。
+  // 委托价格按最新窗口的整体价格范围生成，避免落到当前主图价格区间外。
+  final latestWindow = math.min(60, list.length);
+  var high = list.first.high.toDouble();
+  var low = list.first.low.toDouble();
+  for (int i = 1; i < latestWindow; i++) {
+    final candle = list[i];
+    high = math.max(high, candle.high.toDouble());
+    low = math.min(low, candle.low.toDouble());
+  }
+  final range = (high - low).abs();
+  final step = range > 0 ? range / 8 : list.first.close.toDouble() * 0.002;
+  final midPrice = range > 0 ? low + range * 0.5 : list.first.close.toDouble();
 
   final orders = <PendingOrderData>[];
 
   for (int i = 1; i <= 3; i++) {
-    final offset = step * (1 + rng.nextDouble() * 2) * i;
+    final offset = step * (0.4 + rng.nextDouble() * 0.5) * i;
     orders.add(PendingOrderData(
       id: 'buy_limit_$i',
       side: OrderSide.buy,
       price: double.parse(
-          (currentPrice - offset).toStringAsFixed(klineData.precision)),
+          (midPrice - offset).toStringAsFixed(klineData.precision)),
       quantity: double.parse((0.1 + rng.nextDouble() * 0.5).toStringAsFixed(4)),
       label: '限价',
     ));
   }
 
   for (int i = 1; i <= 2; i++) {
-    final offset = step * (1 + rng.nextDouble() * 2) * i;
+    final offset = step * (0.4 + rng.nextDouble() * 0.5) * i;
     orders.add(PendingOrderData(
       id: 'sell_limit_$i',
       side: OrderSide.sell,
       price: double.parse(
-          (currentPrice + offset).toStringAsFixed(klineData.precision)),
+          (midPrice + offset).toStringAsFixed(klineData.precision)),
       quantity: double.parse((0.1 + rng.nextDouble() * 0.5).toStringAsFixed(4)),
       label: '限价',
     ));

@@ -57,32 +57,41 @@ class PositionDataManager {
 
 /// 生成模拟持仓数据
 List<PositionData> createTestPositions(KlineData klineData) {
-  if (!klineData.canPaintChart || klineData.list.isEmpty) return [];
+  if (klineData.list.isEmpty) return [];
 
   final list = klineData.list;
-  final lastCandle = list.last;
-  final currentPrice = lastCandle.close.toDouble();
   final rng = math.Random(456);
 
-  final range = (lastCandle.high.toDouble() - lastCandle.low.toDouble()).abs();
-  final unit = range > 0 ? range : currentPrice * 0.002;
+  // KlineData 按时间倒序保存，list.first 是最新蜡烛。
+  // 示例持仓价格按最新窗口的整体价格范围生成，保证 entry/TP/SL 首屏稳定可见。
+  final latestWindow = math.min(60, list.length);
+  var high = list.first.high.toDouble();
+  var low = list.first.low.toDouble();
+  for (int i = 1; i < latestWindow; i++) {
+    final candle = list[i];
+    high = math.max(high, candle.high.toDouble());
+    low = math.min(low, candle.low.toDouble());
+  }
+  final range = (high - low).abs();
+  final unit = range > 0 ? range : list.first.close.toDouble() * 0.002;
+  final base = range > 0 ? low + range * 0.5 : list.first.close.toDouble();
 
   final positions = <PositionData>[
     PositionData(
       positionId: 'long_pos_1',
       side: PositionSide.long,
       entryPrice: double.parse(
-        (currentPrice - unit * (1 + rng.nextDouble()))
+        (base - unit * (0.05 + rng.nextDouble() * 0.04))
             .toStringAsFixed(klineData.precision),
       ),
       quantity: 0.5,
       pnl: 150.0 + rng.nextDouble() * 100,
       tpPrice: double.parse(
-        (currentPrice + unit * (3 + rng.nextDouble() * 2))
+        (base + unit * (0.08 + rng.nextDouble() * 0.04))
             .toStringAsFixed(klineData.precision),
       ),
       slPrice: double.parse(
-        (currentPrice - unit * (4 + rng.nextDouble() * 2))
+        (base - unit * (0.18 + rng.nextDouble() * 0.04))
             .toStringAsFixed(klineData.precision),
       ),
       label: 'BTC多',
@@ -91,17 +100,17 @@ List<PositionData> createTestPositions(KlineData klineData) {
       positionId: 'short_pos_1',
       side: PositionSide.short,
       entryPrice: double.parse(
-        (currentPrice + unit * (0.5 + rng.nextDouble()))
+        (base + unit * (0.05 + rng.nextDouble() * 0.04))
             .toStringAsFixed(klineData.precision),
       ),
       quantity: 0.3,
       pnl: -(50.0 + rng.nextDouble() * 80),
       tpPrice: double.parse(
-        (currentPrice - unit * (2 + rng.nextDouble() * 2))
+        (base - unit * (0.08 + rng.nextDouble() * 0.04))
             .toStringAsFixed(klineData.precision),
       ),
       slPrice: double.parse(
-        (currentPrice + unit * (5 + rng.nextDouble() * 2))
+        (base + unit * (0.18 + rng.nextDouble() * 0.04))
             .toStringAsFixed(klineData.precision),
       ),
       label: 'BTC空',

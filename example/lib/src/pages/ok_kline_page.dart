@@ -384,7 +384,7 @@ class _OkKlinePageState extends ConsumerState<OkKlinePage>
 
   void _injectTestTradeMarks() {
     final klineData = controller.klineData;
-    if (!klineData.canPaintChart) return;
+    if (klineData.list.isEmpty) return;
 
     if (!controller.hasAddedMainIndicator(tradeMarkIndicatorKey)) {
       controller.showMainIndicator(tradeMarkIndicatorKey);

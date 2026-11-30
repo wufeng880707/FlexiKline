@@ -136,7 +136,7 @@ void _mergeTradeMark(
 /// 模拟最近一段时间的买卖订单，直接使用 K 线真实时间戳和价格，
 /// 确保标记精确落在真实蜡烛上。
 List<TradeMarkData> createTestTradeMarks(KlineData klineData) {
-  if (!klineData.canPaintChart || klineData.list.isEmpty) return [];
+  if (klineData.list.isEmpty) return [];
 
   final list = klineData.list;
   final len = list.length;
@@ -162,14 +162,16 @@ List<TradeMarkData> createTestTradeMarks(KlineData klineData) {
     );
   }
 
-  // 取最近 80% 的蜡烛区间，模拟最近的交易
-  final recentStart = (len * 0.2).toInt();
+  // KlineData 按时间倒序保存，list.first 是最新蜡烛。
+  // 示例数据应落在默认首屏附近，否则会被生成到很旧的 K 线区域。
+  final latestWindow = math.min(80, len);
+  final dualStart = latestWindow > 14 ? 2 : 0;
 
   // 稳定生成一组同一根蜡烛同时有买入和卖出的记录，
   // 方便验证蜡烛详情底部同时展示买卖成交价。
-  final dualMarkCount = math.min(12, len - recentStart);
+  final dualMarkCount = math.min(12, latestWindow - dualStart);
   for (int n = 0; n < dualMarkCount; n++) {
-    final idx = recentStart + n;
+    final idx = dualStart + n;
     final candle = list[idx];
     final high = candle.high.toDouble();
     final low = candle.low.toDouble();
@@ -193,11 +195,11 @@ List<TradeMarkData> createTestTradeMarks(KlineData klineData) {
     );
   }
 
-  // 生成约 15~25 笔订单
+  // 生成约 15~25 笔订单，仍限制在最新窗口内，保证示例首屏可见。
   final orderCount = 15 + rng.nextInt(11);
 
   for (int n = 0; n < orderCount; n++) {
-    final idx = recentStart + rng.nextInt(len - recentStart);
+    final idx = rng.nextInt(latestWindow);
     final candle = list[idx];
     final isBuy = rng.nextBool();
 
@@ -220,8 +222,9 @@ List<TradeMarkData> createTestTradeMarks(KlineData klineData) {
   }
 
   // 在最新蜡烛附近密集放几笔（模拟刚刚下单）
-  for (int n = 0; n < 5; n++) {
-    final idx = len - 1 - rng.nextInt(math.min(10, len));
+  final denseCount = math.min(5, latestWindow);
+  for (int n = 0; n < denseCount; n++) {
+    final idx = rng.nextInt(math.min(10, latestWindow));
     final candle = list[idx];
     final isBuy = n % 2 == 0;
     final high = candle.high.toDouble();
