@@ -96,7 +96,7 @@ Future<List<CandleModel>> genCustomCandleList({
       low: 100.d,
       volume: 20.d,
     ),
-  ];
+  ]..sort((a, b) => a.timestamp.compareTo(b.timestamp));
 }
 
 /// 随机生成CandleModel列表
@@ -119,28 +119,31 @@ Future<List<CandleModel>> genRandomCandleList({
   bool isHistory = true,
 }) async {
   if (count > 10000) {
-    return await compute((List<dynamic> list) async {
-      final result = await _genRandomCandleList(
-        count: list[0],
-        inital: list[1],
-        range: list[2],
-        initalVol: list[3],
-        rangeVol: list[4],
-        interval: list[5],
-        dateTime: list[6],
-        isHistory: list[7],
-      );
-      return result;
-    }, [
-      count,
-      inital,
-      range,
-      initalVol,
-      rangeVol,
-      interval,
-      dateTime,
-      isHistory,
-    ]);
+    return await compute(
+      (List<dynamic> list) async {
+        final result = await _genRandomCandleList(
+          count: list[0],
+          inital: list[1],
+          range: list[2],
+          initalVol: list[3],
+          rangeVol: list[4],
+          interval: list[5],
+          dateTime: list[6],
+          isHistory: list[7],
+        );
+        return result;
+      },
+      [
+        count,
+        inital,
+        range,
+        initalVol,
+        rangeVol,
+        interval,
+        dateTime,
+        isHistory,
+      ],
+    );
   }
   return _genRandomCandleList(
     count: count,
@@ -211,6 +214,7 @@ Future<List<CandleModel>> _genRandomCandleList({
     }
   }
 
+  list.sort((a, b) => a.timestamp.compareTo(b.timestamp));
   return list;
 }
 
@@ -247,23 +251,23 @@ Future<List<CandleModel>> genLocalMinusculeCandleList({
   final list = <CandleModel>[];
   for (var i = data.length - 1; i >= data.length - count; i--) {
     final item = data[i];
-    list.add(CandleModel(
-      timestamp: item[0] * 1000,
-      open: genMinusculeDecimal(item[1], exponent),
-      high: genMinusculeDecimal(item[2], exponent),
-      low: genMinusculeDecimal(item[3], exponent),
-      close: genMinusculeDecimal(item[4], exponent),
-      volume: genMinusculeDecimal(item[5], 2),
-      turnover: genMinusculeDecimal(item[6], 2),
-    ));
+    list.add(
+      CandleModel(
+        timestamp: item[0] * 1000,
+        open: genMinusculeDecimal(item[1], exponent),
+        high: genMinusculeDecimal(item[2], exponent),
+        low: genMinusculeDecimal(item[3], exponent),
+        close: genMinusculeDecimal(item[4], exponent),
+        volume: genMinusculeDecimal(item[5], 2),
+        turnover: genMinusculeDecimal(item[6], 2),
+      ),
+    );
   }
   return list;
 }
 
 /// 生成本地JSON组成的蜡烛数据.
-Future<List<CandleModel>> genLocalCandleList({
-  int? count,
-}) async {
+Future<List<CandleModel>> genLocalCandleList({int? count}) async {
   List<dynamic> data = jsonDecode(jsonString);
   count ??= data.length;
   count = math.min(count, data.length);
@@ -271,15 +275,17 @@ Future<List<CandleModel>> genLocalCandleList({
   for (var i = data.length - 1; i >= data.length - count; i--) {
     final item = data[i];
     if (item is List) {
-      list.add(CandleModel(
-        timestamp: item[0] * 1000,
-        open: Decimal.parse(item[1].toString()),
-        high: Decimal.parse(item[2].toString()),
-        low: Decimal.parse(item[3].toString()),
-        close: Decimal.parse(item[4].toString()),
-        volume: Decimal.parse(item[5].toString()),
-        turnover: Decimal.parse(item[6].toString()),
-      ));
+      list.add(
+        CandleModel(
+          timestamp: item[0] * 1000,
+          open: Decimal.parse(item[1].toString()),
+          high: Decimal.parse(item[2].toString()),
+          low: Decimal.parse(item[3].toString()),
+          close: Decimal.parse(item[4].toString()),
+          volume: Decimal.parse(item[5].toString()),
+          turnover: Decimal.parse(item[6].toString()),
+        ),
+      );
     }
   }
   return list;
@@ -597,19 +603,21 @@ List<CandleModel> genETHUSDT1DLimit100List() {
     for (var i = 0; i < data.length; i++) {
       final item = data[i];
       if (item is List) {
-        list.add(CandleModel(
-          timestamp: int.parse(item[0]),
-          open: Decimal.parse(item[1].toString()),
-          high: Decimal.parse(item[2].toString()),
-          low: Decimal.parse(item[3].toString()),
-          close: Decimal.parse(item[4].toString()),
-          volume: Decimal.parse(item[5].toString()),
-          turnover: Decimal.parse(item[6].toString()),
-          confirmed: item[8] == '1',
-        ));
+        list.add(
+          CandleModel(
+            timestamp: int.parse(item[0]),
+            open: Decimal.parse(item[1].toString()),
+            high: Decimal.parse(item[2].toString()),
+            low: Decimal.parse(item[3].toString()),
+            close: Decimal.parse(item[4].toString()),
+            volume: Decimal.parse(item[5].toString()),
+            turnover: Decimal.parse(item[6].toString()),
+            confirmed: item[8] == '1',
+          ),
+        );
       }
     }
-    return list;
+    return list..sort((a, b) => a.timestamp.compareTo(b.timestamp));
   }
   return [];
 }

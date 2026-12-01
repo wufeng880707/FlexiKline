@@ -51,12 +51,7 @@ ApiResult<T> convertToOkxApiResult<T>(
       data: convert(respData['data']),
     );
   } else {
-    return ApiResult(
-      code: '$code',
-      msg: msg,
-      success: success,
-      data: null,
-    );
+    return ApiResult(code: '$code', msg: msg, success: success, data: null);
   }
 }
 
@@ -66,6 +61,7 @@ List<CandleModel> _dataToCandleList(dynamic data) {
     for (var json in data) {
       list.add(CandleModel.fromList(json));
     }
+    list.sort((a, b) => a.timestamp.compareTo(b.timestamp));
     return list;
   }
   return const [];
@@ -122,10 +118,7 @@ Future<ApiResult<List<Instrument>>> getInstrumentList({
   return okxHttpClient.getList(
     '/api/v5/public/instruments',
     Instrument.fromJson,
-    queryParameters: {
-      "instType": instType,
-      "instId": instId,
-    },
+    queryParameters: {"instType": instType, "instId": instId},
     cancelToken: cancelToken,
   );
 }

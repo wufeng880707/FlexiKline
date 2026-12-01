@@ -35,10 +35,7 @@ import 'components/trading_pair_select_title.dart';
 import 'index_page.dart';
 
 class OkKlinePage extends ConsumerStatefulWidget {
-  const OkKlinePage({
-    super.key,
-    this.instId = 'BTC-USDT',
-  });
+  const OkKlinePage({super.key, this.instId = 'BTC-USDT'});
 
   final String instId;
 
@@ -63,18 +60,15 @@ class _OkKlinePageState extends ConsumerState<OkKlinePage>
     configuration = DefaultFlexiKlineConfiguration(ref: ref);
     controller = FlexiKlineController(
       configuration: configuration,
-      logger: LoggerImpl(
-        tag: "OkFlexiKline",
-        debug: kDebugMode,
-      ),
+      logger: LoggerImpl(tag: "OkFlexiKline", debug: kDebugMode),
     );
 
-    final p = ref.read(instrumentsMgrProvider.notifier).getPrecision(
-          widget.instId,
-        );
-    final m15TimeBar = configuration
-        .getTimeBarConfigs()
-        .firstWhere((e) => e.debugLabel == '15m');
+    final p = ref
+        .read(instrumentsMgrProvider.notifier)
+        .getPrecision(widget.instId);
+    final m15TimeBar = configuration.getTimeBarConfigs().firstWhere(
+      (e) => e.debugLabel == '15m',
+    );
 
     req = KlineSpec(
       symbol: widget.instId,
@@ -83,7 +77,7 @@ class _OkKlinePageState extends ConsumerState<OkKlinePage>
       limit: 300,
     );
 
-    controller.onCrossCustomTooltip = onCrossCustomTooltip;
+    controller.tooltipBuilder = onCrossCustomTooltip;
 
     controller.onLoadMoreCandles = loadMoreCandles;
 
@@ -177,27 +171,20 @@ class _OkKlinePageState extends ConsumerState<OkKlinePage>
                     subIndicators: configuration.subIndicators,
                     mainBackgroundBuilder: (context, controller) =>
                         FlexiKlineMarkView(
-                      margin: EdgeInsetsDirectional.only(
-                        bottom: 10.r,
-                        start: 36.r,
-                      ),
-                    ),
+                          margin: EdgeInsetsDirectional.only(
+                            bottom: 10.r,
+                            start: 36.r,
+                          ),
+                        ),
                     mainForegroundBuilder: (context, controller) =>
                         _buildKlineMainForgroundView(context),
-                    onDoubleTap: setFullScreen,
-                    drawToolbar: FlexiKlineDrawToolbar(
-                      controller: controller,
-                    ),
+                    onDoubleTap: (_) => setFullScreen(),
+                    drawToolbar: FlexiKlineDrawToolbar(controller: controller),
                   ),
-                  FlexiKlineIndicatorBar(
-                    height: 30.r,
-                    controller: controller,
-                  ),
+                  FlexiKlineIndicatorBar(height: 30.r, controller: controller),
                   Visibility(
                     visible: !isFullScreen,
-                    child: Container(
-                      height: 200,
-                    ),
+                    child: Container(height: 200),
                   ),
                 ],
               ),
@@ -217,10 +204,7 @@ class _OkKlinePageState extends ConsumerState<OkKlinePage>
             onPressed: () {
               controller.storeFlexiKlineConfig();
             },
-            child: Text(
-              'Store',
-              style: theme.t1s14w400,
-            ),
+            child: Text('Store', style: theme.t1s14w400),
           ),
         ],
       ),
@@ -242,12 +226,15 @@ class _OkKlinePageState extends ConsumerState<OkKlinePage>
           child: IconButton(
             // constraints: BoxConstraints.tight(Size(28.r, 28.r)),
             padding: EdgeInsets.zero,
-            style:
-                theme.circleBtnStyle(bg: theme.markBg.withValues(alpha: 0.6)),
+            style: theme.circleBtnStyle(
+              bg: theme.markBg.withValues(alpha: 0.6),
+            ),
             iconSize: 16.r,
-            icon: Icon(isFullScreen
-                ? Icons.close_fullscreen_outlined
-                : Icons.open_in_full_rounded),
+            icon: Icon(
+              isFullScreen
+                  ? Icons.close_fullscreen_outlined
+                  : Icons.open_in_full_rounded,
+            ),
             onPressed: setFullScreen,
           ),
         ),
@@ -258,7 +245,7 @@ class _OkKlinePageState extends ConsumerState<OkKlinePage>
           right: 0,
           bottom: 8.r,
           child: ValueListenableBuilder(
-            valueListenable: controller.isFirstCandleMovedOffScreenListenable,
+            valueListenable: controller.isLatestCandleOffScreenListenable,
             builder: (context, value, child) => Offstage(
               offstage: !value,
               child: SizedBox(
@@ -316,7 +303,7 @@ class _OkKlinePageState extends ConsumerState<OkKlinePage>
     final infos = controller.generateTooltipInfoListByLabels(
       tooltipLables(),
       model: current,
-      pre: prev,
+      prev: prev,
     );
     final textStyle = controller.crossConfig.tooltipConfig.style.ensure(
       controller.theme.tooltipTextColor,
@@ -350,7 +337,7 @@ class _OkKlinePageState extends ConsumerState<OkKlinePage>
           label: buy.count > 1 ? '买入(${buy.count})' : '买入',
           labelStyle: labelStyle,
           value: formatPrice(
-            buy.price.toDecimal(),
+            buy.price.d,
             precision: precision,
             cutInvalidZero: false,
           ),
@@ -366,7 +353,7 @@ class _OkKlinePageState extends ConsumerState<OkKlinePage>
           label: sell.count > 1 ? '卖出(${sell.count})' : '卖出',
           labelStyle: labelStyle,
           value: formatPrice(
-            sell.price.toDecimal(),
+            sell.price.d,
             precision: precision,
             cutInvalidZero: false,
           ),

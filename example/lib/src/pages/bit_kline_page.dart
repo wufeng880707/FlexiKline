@@ -42,10 +42,7 @@ import 'components/trading_pair_select_title.dart';
 import 'index_page.dart';
 
 class BitKlinePage extends ConsumerStatefulWidget {
-  const BitKlinePage({
-    super.key,
-    this.instId = 'BTC-USDT',
-  });
+  const BitKlinePage({super.key, this.instId = 'BTC-USDT'});
 
   final String instId;
 
@@ -71,13 +68,13 @@ class _BitKlinePageState extends ConsumerState<BitKlinePage>
     // 先初始化 configuration
     configuration = BitFlexiKlineConfiguration(ref: ref);
 
-    final p = ref.read(instrumentsMgrProvider.notifier).getPrecision(
-          widget.instId,
-        );
+    final p = ref
+        .read(instrumentsMgrProvider.notifier)
+        .getPrecision(widget.instId);
 
-    final interval = configuration
-        .getTimeBarConfigs()
-        .firstWhere((e) => e.debugLabel == '15m');
+    final interval = configuration.getTimeBarConfigs().firstWhere(
+      (e) => e.debugLabel == '15m',
+    );
 
     req = KlineSpec(
       symbol: widget.instId,
@@ -88,13 +85,10 @@ class _BitKlinePageState extends ConsumerState<BitKlinePage>
 
     controller = FlexiKlineController(
       configuration: configuration,
-      logger: LoggerImpl(
-        tag: "BitFlexiKline",
-        debug: kDebugMode,
-      ),
+      logger: LoggerImpl(tag: "BitFlexiKline", debug: kDebugMode),
     );
 
-    controller.onCrossCustomTooltip = onCrossCustomTooltip;
+    controller.tooltipBuilder = onCrossCustomTooltip;
 
     controller.onLoadMoreCandles = loadMoreCandles;
 
@@ -271,22 +265,16 @@ class _BitKlinePageState extends ConsumerState<BitKlinePage>
                 ),
                 mainBackgroundBuilder: (context, controller) =>
                     const FlexiKlineMarkView(
-                  alignment: AlignmentDirectional.center,
-                  showLogo: false,
-                ),
+                      alignment: AlignmentDirectional.center,
+                      showLogo: false,
+                    ),
                 mainForegroundBuilder: (context, controller) =>
                     _buildKlineMainForgroundView(context),
-                onDoubleTap: openLandscapePage,
-                drawToolbar: FlexiKlineDrawToolbar(
-                  controller: controller,
-                ),
+                onDoubleTap: (_) => openLandscapePage(),
+                drawToolbar: FlexiKlineDrawToolbar(controller: controller),
               ),
-              FlexiKlineIndicatorBar(
-                controller: controller,
-              ),
-              Container(
-                height: 200,
-              )
+              FlexiKlineIndicatorBar(controller: controller),
+              Container(height: 200),
             ],
           ),
         ),
@@ -325,8 +313,9 @@ class _BitKlinePageState extends ConsumerState<BitKlinePage>
           child: IconButton(
             // constraints: BoxConstraints.tight(Size(28.r, 28.r)),
             padding: EdgeInsets.zero,
-            style:
-                theme.circleBtnStyle(bg: theme.markBg.withValues(alpha: 0.6)),
+            style: theme.circleBtnStyle(
+              bg: theme.markBg.withValues(alpha: 0.6),
+            ),
             iconSize: 20.r,
             icon: const Icon(Icons.fullscreen_rounded),
             onPressed: openLandscapePage,
@@ -343,14 +332,12 @@ class _BitKlinePageState extends ConsumerState<BitKlinePage>
                   alignment: AlignmentDirectional.center,
                   padding: EdgeInsetsDirectional.all(32.r),
                   child: SizedBox.square(
-                    dimension: controller.settingConfig.loading.size,
+                    dimension: 32.r,
                     child: CircularProgressIndicator(
-                      strokeWidth: controller.settingConfig.loading.strokeWidth,
-                      backgroundColor:
-                          controller.settingConfig.loading.backgroundColor,
+                      strokeWidth: 2.0,
+                      backgroundColor: Colors.transparent,
                       valueColor: AlwaysStoppedAnimation<Color>(
-                        controller.settingConfig.loading.valueColor ??
-                            controller.theme.textColor,
+                        controller.theme.textColor,
                       ),
                     ),
                   ),
@@ -358,7 +345,7 @@ class _BitKlinePageState extends ConsumerState<BitKlinePage>
               );
             },
           ),
-        )
+        ),
       ],
     );
   }
@@ -386,59 +373,69 @@ class _BitKlinePageState extends ConsumerState<BitKlinePage>
       TooltipInfo(
         label: s.tooltipOpen,
         labelStyle: lableStyle,
-        value: formatNumber(current.open.toDecimal(),
-            precision: p, enableGrouping: true),
+        value: formatNumber(current.open.d, precision: p, enableGrouping: true),
         valueStyle: valueStyle,
       ),
       TooltipInfo(
         label: s.tooltipHigh,
         labelStyle: lableStyle,
-        value: formatNumber(current.high.toDecimal(),
-            precision: p, enableGrouping: true),
+        value: formatNumber(current.high.d, precision: p, enableGrouping: true),
         valueStyle: valueStyle,
       ),
       TooltipInfo(
         label: s.tooltipLow,
         labelStyle: lableStyle,
-        value: formatNumber(current.low.toDecimal(),
-            precision: p, enableGrouping: true),
+        value: formatNumber(current.low.d, precision: p, enableGrouping: true),
         valueStyle: valueStyle,
       ),
       TooltipInfo(
         label: s.tooltipClose,
         labelStyle: lableStyle,
-        value: formatNumber(current.close.toDecimal(),
-            precision: p, enableGrouping: true),
+        value: formatNumber(
+          current.close.d,
+          precision: p,
+          enableGrouping: true,
+        ),
         valueStyle: valueStyle,
       ),
       TooltipInfo(
         label: s.tooltipAmount,
         labelStyle: lableStyle,
-        value: formatNumber(current.vol.toDecimal(),
-            precision: p, enableGrouping: true),
+        value: formatNumber(current.vol.d, precision: p, enableGrouping: true),
         valueStyle: valueStyle,
       ),
       TooltipInfo(
         label: s.tooltipChg,
         labelStyle: lableStyle,
-        value: formatNumber(current.change.toDecimal(),
-            precision: p, enableGrouping: true),
+        value: formatNumber(
+          current.change.d,
+          precision: p,
+          enableGrouping: true,
+        ),
         valueStyle: valStyle,
       ),
       TooltipInfo(
         label: s.tooltipChgRate,
         labelStyle: lableStyle,
-        value: formatNumber(current.changeRate.d,
-            precision: 2, showSign: true, suffix: '%'),
+        value: formatNumber(
+          current.changeRate.d,
+          precision: 2,
+          showSign: true,
+          suffix: '%',
+        ),
         valueStyle: valStyle,
       ),
       TooltipInfo(
         label: s.tooltipRange,
         labelStyle: lableStyle,
         value: prev != null
-            ? formatNumber(current.rangeRate(prev).d,
-                precision: 2, showSign: true, suffix: '%')
-            : formatNumber(current.range.toDecimal(), precision: p),
+            ? formatNumber(
+                current.rangeRate(prev).d,
+                precision: 2,
+                showSign: true,
+                suffix: '%',
+              )
+            : formatNumber(current.range.d, precision: p),
         valueStyle: valStyle,
       ),
     ];
@@ -471,7 +468,7 @@ class _BitKlinePageState extends ConsumerState<BitKlinePage>
           label: buy.count > 1 ? '买入(${buy.count})' : '买入',
           labelStyle: labelStyle,
           value: formatNumber(
-            buy.price.toDecimal(),
+            buy.price.d,
             precision: precision,
             enableGrouping: true,
           ),
@@ -487,7 +484,7 @@ class _BitKlinePageState extends ConsumerState<BitKlinePage>
           label: sell.count > 1 ? '卖出(${sell.count})' : '卖出',
           labelStyle: labelStyle,
           value: formatNumber(
-            sell.price.toDecimal(),
+            sell.price.d,
             precision: precision,
             enableGrouping: true,
           ),

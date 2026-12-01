@@ -1,16 +1,69 @@
 name: Publish to pub.dev
 
-# Fork note:
-# 本仓库是 FlexiKline 的 fork，包名 flexi_kline 与上游冲突。
-# 默认不触发发布；如 fork 改名后确需发布，删除下方 `if` 条件即可。
 on:
   push:
     tags:
-      - "v[0-9]+.[0-9]+.[0-9]+*"
+      # <包名>-v<semver>，覆盖 packages/ 下所有包；apps/ 下的 tag（如 flexi_kline_demo-v*）由 resolve 跳过；历史的 vX.Y.Z 不匹配
+      - "*-v[0-9]+.[0-9]+.[0-9]+*"
 
 jobs:
+  resolve:
+    name: Resolve package from tag
+    runs-on: ubuntu-latest
+    outputs:
+      package: ${{ steps.parse.outputs.package }}
+      skip: ${{ steps.parse.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: parse
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          package="${tag%-v*}"
+          version="${tag##*-v}"
+          dir="packages/$package"
+
+          # 非 packages/ 下的 tag（如 flexi_kline_demo-v*，由 apps/ 的发布流程处理）直接跳过
+          if [ ! -d "$dir" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::$dir not found, skipped (tag=$tag)"
+            exit 0
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+          # 不变量：packages/ 下的包必须有 pubspec.yaml
+          if [ ! -f "$dir/pubspec.yaml" ]; then
+            echo "::error::$dir/pubspec.yaml not found (tag=$tag)"; exit 1
+          fi
+
+          # 版本必须与 tag 一致，否则会在最后一步才被 pub.dev 拒绝
+          actual=$(grep -m1 '^version:' "$dir/pubspec.yaml" | sed 's/^version:[[:space:]]*//')
+          if [ "$actual" != "$version" ]; then
+            echo "::error::tag version $version != pubspec version $actual"; exit 1
+          fi
+
+          echo "package=$package" >> "$GITHUB_OUTPUT"
+
+  constraints:
+    name: Verify constraints resolve against pub.dev
+    needs: resolve
+    if: needs.resolve.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - name: Resolve outside the workspace
+        working-directory: packages/${{ needs.resolve.outputs.package }}
+        run: |
+          printf 'resolution:\n' > pubspec_overrides.yaml
+          flutter pub get     # 依赖的兄弟包必须已在 pub.dev 上，否则失败
+
   publish:
-    if: github.repository == 'FlexiKline/FlexiKline' # 上游仓库名，fork 下永远为 false，等效禁用
+    needs: [resolve, constraints]
+    if: needs.resolve.outputs.skip != 'true'
     permissions:
-      id-token: write
+      id-token: write         # OIDC，必须在调用方声明
     uses: dart-lang/setup-dart/.github/workflows/publish.yml@v1
+    with:
+      working-directory: packages/${{ needs.resolve.outputs.package }}

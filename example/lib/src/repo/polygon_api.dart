@@ -69,17 +69,19 @@ List<CandleModel> _dataToCandleList(dynamic data) {
     final list = List<CandleModel>.empty(growable: true);
     for (int i = data.length - 1; i >= 0; i--) {
       final json = data[i];
-      list.add(CandleModel(
-        timestamp: json['t'],
-        open: Decimal.parse(json['o'].toString()),
-        high: Decimal.parse(json['h'].toString()),
-        low: Decimal.parse(json['l'].toString()),
-        close: Decimal.parse(json['c'].toString()),
-        volume: Decimal.parse(json['n'].toString()),
-        turnover: Decimal.parse(json['v'].toString()),
-      ));
+      list.add(
+        CandleModel(
+          timestamp: json['t'],
+          open: Decimal.parse(json['o'].toString()),
+          high: Decimal.parse(json['h'].toString()),
+          low: Decimal.parse(json['l'].toString()),
+          close: Decimal.parse(json['c'].toString()),
+          volume: Decimal.parse(json['n'].toString()),
+          turnover: Decimal.parse(json['v'].toString()),
+        ),
+      );
     }
-    return list;
+    return list..sort((a, b) => a.timestamp.compareTo(b.timestamp));
   }
   return const [];
 }

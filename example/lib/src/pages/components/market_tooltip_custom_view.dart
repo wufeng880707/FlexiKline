@@ -36,7 +36,9 @@ class MarketTooltipCustomView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return ref.watch(marketCandleProvider).when(
+    return ref
+        .watch(marketCandleProvider)
+        .when(
           loading: () => _buildMarketInfo(context, ref, data),
           error: (error, stackTrace) => _buildMarketInfo(context, ref, data),
           data: (value) => _buildMarketInfo(context, ref, value),
@@ -51,12 +53,17 @@ class MarketTooltipCustomView extends ConsumerWidget {
     final s = S.of(context);
     final theme = ref.watch(themeProvider);
     final changeRate = data?.changeRate;
-    final crossRangeRate =
-        ref.read(marketCandleProvider.notifier).crossRangeRate;
+    final crossRangeRate = ref
+        .read(marketCandleProvider.notifier)
+        .crossRangeRate;
     final range = crossRangeRate != null && crossRangeRate.isNotEmpty
-        ? formatNumber(parseDouble(crossRangeRate)?.d,
-            precision: 2, showSign: true, suffix: '%')
-        : formatNumber(data?.range.toDecimal(), precision: p);
+        ? formatNumber(
+            parseDouble(crossRangeRate)?.d,
+            precision: 2,
+            showSign: true,
+            suffix: '%',
+          )
+        : formatNumber(data?.range.d, precision: p);
     Color rateColor;
     Color? marketBg;
     if (changeRate == null || changeRate == 0) {
@@ -70,9 +77,7 @@ class MarketTooltipCustomView extends ConsumerWidget {
     }
     return Container(
       height: 60.r,
-      padding: EdgeInsetsDirectional.symmetric(
-        vertical: 6.r,
-      ),
+      padding: EdgeInsetsDirectional.symmetric(vertical: 6.r),
       child: Row(
         children: [
           Container(
@@ -83,9 +88,7 @@ class MarketTooltipCustomView extends ConsumerWidget {
               vertical: 2.r,
             ),
             alignment: AlignmentDirectional.centerStart,
-            decoration: BoxDecoration(
-              color: marketBg?.withValues(alpha: 0.1),
-            ),
+            decoration: BoxDecoration(color: marketBg?.withValues(alpha: 0.1)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -93,7 +96,7 @@ class MarketTooltipCustomView extends ConsumerWidget {
                   child: FittedBox(
                     child: Text(
                       formatNumber(
-                        data?.close.toDecimal(),
+                        data?.close.d,
                         precision: candleReq.precision,
                         enableGrouping: true,
                         cutInvalidZero: true,
@@ -112,23 +115,21 @@ class MarketTooltipCustomView extends ConsumerWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      formatNumber(changeRate?.d,
-                          precision: 2, showSign: true, suffix: '%'),
-                      style: TextStyle(
-                        fontSize: 10.sp,
-                        color: rateColor,
+                      formatNumber(
+                        changeRate?.d,
+                        precision: 2,
+                        showSign: true,
+                        suffix: '%',
                       ),
+                      style: TextStyle(fontSize: 10.sp, color: rateColor),
                       maxLines: 1,
                     ),
                     Text(
                       range,
-                      style: TextStyle(
-                        fontSize: 10.sp,
-                        color: rateColor,
-                      ),
+                      style: TextStyle(fontSize: 10.sp, color: rateColor),
                     ),
                   ],
-                )
+                ),
               ],
             ),
           ),
@@ -142,7 +143,7 @@ class MarketTooltipCustomView extends ConsumerWidget {
                 KVItem(
                   label: s.tooltipOpen,
                   value: formatPrice(
-                    data?.open.toDecimal(),
+                    data?.open.d,
                     precision: p,
                     enableGrouping: true,
                   ),
@@ -150,7 +151,7 @@ class MarketTooltipCustomView extends ConsumerWidget {
                 KVItem(
                   label: s.tooltipHigh,
                   value: formatPrice(
-                    data?.high.toDecimal(),
+                    data?.high.d,
                     precision: p,
                     enableGrouping: true,
                   ),
@@ -158,7 +159,7 @@ class MarketTooltipCustomView extends ConsumerWidget {
                 KVItem(
                   label: s.tooltipLow,
                   value: formatPrice(
-                    data?.low.toDecimal(),
+                    data?.low.d,
                     precision: p,
                     enableGrouping: true,
                   ),
@@ -166,7 +167,7 @@ class MarketTooltipCustomView extends ConsumerWidget {
                 KVItem(
                   label: s.tooltipAmount,
                   value: formatPrice(
-                    data?.vol.toDecimal(),
+                    data?.vol.d,
                     precision: p,
                     enableGrouping: true,
                   ),
@@ -181,11 +182,7 @@ class MarketTooltipCustomView extends ConsumerWidget {
 }
 
 class KVItem extends ConsumerWidget {
-  const KVItem({
-    super.key,
-    required this.label,
-    required this.value,
-  });
+  const KVItem({super.key, required this.label, required this.value});
 
   final String label;
   final String value;
@@ -201,19 +198,14 @@ class KVItem extends ConsumerWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Text(
-            label,
-            style: theme.t2s12w400,
-          ),
+          Text(label, style: theme.t2s12w400),
           Expanded(
             child: FittedBox(
               fit: BoxFit.fitHeight,
               alignment: AlignmentDirectional.centerEnd,
               child: Text(
                 value,
-                style: theme.t1s12w400.copyWith(
-                  height: 20.r / 12.sp,
-                ),
+                style: theme.t1s12w400.copyWith(height: 20.r / 12.sp),
               ),
             ),
           ),

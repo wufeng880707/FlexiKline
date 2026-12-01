@@ -57,20 +57,20 @@ class _LandscapeKlinePageState extends ConsumerState<LandscapeKlinePage>
     setScreenLandscape();
 
     req = widget.candleReq;
-    IConfiguration configuration = widget.configuration ??
-        DefaultFlexiKlineConfiguration(
-          ref: ref,
-        );
+    IConfiguration configuration =
+        widget.configuration ?? DefaultFlexiKlineConfiguration(ref: ref);
     indicatorConfig = configuration as IIndicatorConfig;
     controller = FlexiKlineController(
       configuration: configuration,
-      logger: LoggerImpl(
-        tag: "LandscapeFlexiKline",
-        debug: kDebugMode,
-      ),
+      logger: LoggerImpl(tag: "LandscapeFlexiKline", debug: kDebugMode),
     );
 
-    controller.onCrossI18nTooltipLabels = tooltipLables;
+    controller.tooltipBuilder = (current, {prev}) =>
+        controller.generateTooltipInfoListByLabels(
+          tooltipLables(),
+          model: current,
+          prev: prev,
+        );
 
     controller.onLoadMoreCandles = loadMoreCandles;
 
@@ -120,10 +120,7 @@ class _LandscapeKlinePageState extends ConsumerState<LandscapeKlinePage>
                 width: 50.r,
                 height: 30.r,
                 alignment: AlignmentDirectional.center,
-                child: Icon(
-                  Icons.fullscreen_exit_rounded,
-                  size: 28.r,
-                ),
+                child: Icon(Icons.fullscreen_exit_rounded, size: 28.r),
               ),
             ),
           ],
@@ -140,12 +137,10 @@ class _LandscapeKlinePageState extends ConsumerState<LandscapeKlinePage>
             if (orientation == Orientation.portrait) {
               return Center(
                 child: CircularProgressIndicator(
-                  strokeWidth: controller.settingConfig.loading.strokeWidth,
-                  backgroundColor:
-                      controller.settingConfig.loading.backgroundColor,
+                  strokeWidth: 2.0,
+                  backgroundColor: Colors.transparent,
                   valueColor: AlwaysStoppedAnimation<Color>(
-                    controller.settingConfig.loading.valueColor ??
-                        controller.theme.textColor,
+                    controller.theme.textColor,
                   ),
                 ),
               );
@@ -172,7 +167,8 @@ class _LandscapeKlinePageState extends ConsumerState<LandscapeKlinePage>
               controller.logd('zp::: LandscapeKlinePage:$constraints');
               // 设置固定布局模式以确保全屏时视图填满整个区域
               controller.setFixedLayoutMode(
-                  Size(constraints.maxWidth, constraints.maxHeight));
+                Size(constraints.maxWidth, constraints.maxHeight),
+              );
 
               return FlexiKlineWidget(
                 controller: controller,
@@ -182,11 +178,11 @@ class _LandscapeKlinePageState extends ConsumerState<LandscapeKlinePage>
                 subIndicators: indicatorConfig.subIndicators,
                 mainBackgroundBuilder: (context, controller) =>
                     FlexiKlineMarkView(
-                  margin: EdgeInsetsDirectional.only(
-                    bottom: 10.r,
-                    start: 36.r,
-                  ),
-                ),
+                      margin: EdgeInsetsDirectional.only(
+                        bottom: 10.r,
+                        start: 36.r,
+                      ),
+                    ),
                 mainForegroundBuilder: (context, controller) =>
                     _buildKlineMainForgroundView(context),
               );
@@ -196,13 +192,9 @@ class _LandscapeKlinePageState extends ConsumerState<LandscapeKlinePage>
         SizedBox(
           width: 50.r,
           child: Stack(
-            children: [
-              FlexiKlineLandscapeIndicatorBar(
-                controller: controller,
-              )
-            ],
+            children: [FlexiKlineLandscapeIndicatorBar(controller: controller)],
           ),
-        )
+        ),
       ],
     );
   }
@@ -220,14 +212,12 @@ class _LandscapeKlinePageState extends ConsumerState<LandscapeKlinePage>
                 : AlignmentDirectional.centerStart,
             padding: EdgeInsetsDirectional.all(32.r),
             child: SizedBox.square(
-              dimension: controller.settingConfig.loading.size,
+              dimension: 32.r,
               child: CircularProgressIndicator(
-                strokeWidth: controller.settingConfig.loading.strokeWidth,
-                backgroundColor:
-                    controller.settingConfig.loading.backgroundColor,
+                strokeWidth: 2.0,
+                backgroundColor: Colors.transparent,
                 valueColor: AlwaysStoppedAnimation<Color>(
-                  controller.settingConfig.loading.valueColor ??
-                      controller.theme.textColor,
+                  controller.theme.textColor,
                 ),
               ),
             ),

@@ -1,0 +1,826 @@
+// Copyright 2024 Andy.Zhao
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     https://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+part of 'candle.dart';
+
+/// 最新价与倒计时的派生样式, 见 [CandlePaintObject._resolveLatestStyles]。
+typedef _LatestStyles = ({LabelStyle latest, LabelStyle countdown});
+
+@CopyWith()
+@FlexiSerializable
+class CandleIndicator extends CandleBaseIndicator {
+  CandleIndicator({
+    super.zIndex = -1,
+    super.height = defaultMainIndicatorHeight,
+    super.padding = defaultMainIndicatorPadding,
+
+    // 主区网格线: 横线即价格刻度线, 竖线是几何参考线.
+    super.horizontalGrid = CandleBaseIndicator.defaultHorizontalGrid,
+    super.verticalGrid = CandleBaseIndicator.defaultVerticalGrid,
+    super.yAxisSide = AxisDirection.right,
+
+    // 最高价
+    this.high = const MarkConfig(
+      spacing: 2,
+      line: LineConfig(
+        type: LineType.solid,
+        length: 20,
+        paint: PaintConfig(
+          strokeWidth: defaultAuxiliaryLineWidth,
+        ),
+      ),
+      text: TextAreaConfig(
+        style: TextStyle(
+          fontSize: defaultTextSize,
+          overflow: TextOverflow.ellipsis,
+          height: defaultTextHeight,
+        ),
+      ),
+    ),
+    // 最低价
+    this.low = const MarkConfig(
+      spacing: 2,
+      line: LineConfig(
+        type: LineType.solid,
+        length: 20,
+        paint: PaintConfig(
+          strokeWidth: defaultAuxiliaryLineWidth,
+        ),
+      ),
+      text: TextAreaConfig(
+        style: TextStyle(
+          fontSize: defaultTextSize,
+          overflow: TextOverflow.ellipsis,
+          height: defaultTextHeight,
+        ),
+      ),
+    ),
+
+    /// 最后价: 当最新蜡烛不在可视区域时使用.
+    /// 注: 如果其中线的配置颜色透明度为0(默认为0) 且useCandleColorForLatestPriceBackground为true,则会采用涨跌色
+    this.offViewPriceMark = const MarkConfig(
+      show: true,
+      spacing: 1,
+      line: LineConfig(
+        type: LineType.dashed,
+        dashes: [3, 3],
+        paint: PaintConfig(
+          strokeWidth: defaultAuxiliaryLineWidth,
+        ),
+      ),
+      hitTestMargin: 4,
+      text: TextAreaConfig(
+        style: TextStyle(
+          fontSize: defaultTextSize,
+          overflow: TextOverflow.ellipsis,
+          height: defaultTextHeight,
+          textBaseline: TextBaseline.alphabetic,
+        ),
+        padding: EdgeInsets.symmetric(
+          horizontal: 4,
+          vertical: 2,
+        ),
+        border: defaultBorderSide,
+        borderRadius: BorderRadius.all(Radius.circular(10)),
+      ),
+    ),
+
+    /// 最新价: 当最新蜡烛在可视区域时使用.
+    /// 注: 如果其中线的配置颜色透明度为0(默认为0) 且useCandleColorForLatestPriceBackground为true,则会采用涨跌色
+    this.inViewPriceMark = const MarkConfig(
+      show: true,
+      spacing: 1,
+      line: LineConfig(
+        type: LineType.dashed,
+        dashes: [3, 3],
+        paint: PaintConfig(
+          strokeWidth: defaultAuxiliaryLineWidth,
+        ),
+      ),
+      text: TextAreaConfig(
+        style: TextStyle(
+          fontSize: defaultTextSize,
+          overflow: TextOverflow.ellipsis,
+          height: defaultTextHeight,
+        ),
+        textAlign: TextAlign.center,
+        padding: EdgeInsets.all(2),
+        border: BorderSide(
+          color: transparent,
+          width: 0.5,
+        ),
+        borderRadius: BorderRadius.all(Radius.circular(2)),
+      ),
+    ),
+
+    /// 最新蜡烛点: 仅在线图中使用.
+    this.showLatestPoint = true,
+    this.latestPoint = const PointConfig(
+      radius: 2,
+      width: 0,
+      borderWidth: 2,
+      borderOpacity: 0.5,
+    ),
+
+    /// 使用蜡烛颜色做为Latest的背景
+    this.useCandleColorForLatestPriceBackground = true,
+
+    /// 倒计时, 在latest最新价之下展示
+    this.showCountdown = true,
+    this.countdown = const TextAreaConfig(
+      style: TextStyle(
+        fontSize: defaultTextSize,
+        overflow: TextOverflow.ellipsis,
+        height: defaultTextHeight,
+      ),
+      textAlign: TextAlign.center,
+      padding: EdgeInsets.all(2),
+      borderRadius: BorderRadius.all(Radius.circular(2)),
+    ),
+
+    /// 日期气泡, moveToDateTime 完成后指向目标蜡烛
+    this.showDateMark = true,
+    this.dateMark = const BubbleConfig(),
+    this.dateMarkDuration = 2000,
+    this.chartType = FlexiChartType.barSolid,
+    this.minWidthLineType,
+    this.intervalChartTypes = const {},
+    this.hideMainIndicatorsInLineChartMode = true,
+    this.longColor,
+    this.shortColor,
+    this.lineColor,
+    this.lineGradientConfig = GradientPresets.lineChart,
+    this.longGradientConfig = GradientPresets.long,
+    this.shortGradientConfig = GradientPresets.short,
+  });
+
+  /// 最高价
+  final MarkConfig high;
+
+  /// 最低价
+  final MarkConfig low;
+
+  /// 最后价: 当最新蜡烛不在可视区域时使用.
+  /// 注: 如果其中线的配置颜色透明度为0(默认为0) 且useCandleColorForLatestPriceBackground为true,则会采用涨跌色
+  final MarkConfig offViewPriceMark;
+
+  /// 最新价: 当最新蜡烛在可视区域时使用.
+  /// 注: 如果其中线的配置颜色透明度为0(默认为0) 且useCandleColorForLatestPriceBackground为true,则会采用涨跌色
+  final MarkConfig inViewPriceMark;
+
+  /// 最新蜡烛点: 仅在线图中使用.
+  final bool showLatestPoint;
+  final PointConfig? latestPoint;
+
+  /// 使用蜡烛颜色做为Latest的背景
+  final bool useCandleColorForLatestPriceBackground;
+
+  /// 倒计时, 在latest最新价之下展示
+  final bool showCountdown;
+  final TextAreaConfig countdown;
+
+  /// 日期气泡, `moveToDateTime` 完成后指向目标蜡烛, 见 [CandlePaintObject.didMoveToDate];
+  /// 关闭后框架不画, 接入方可依据 `moveToDateTime` 的返回值自行实现(不随滚动联动)。
+  final bool showDateMark;
+  final BubbleConfig dateMark;
+
+  /// 日期气泡显示时长(ms); 0 表示一直显示, 直到下一次定位成功或切换数据。
+  final int dateMarkDuration;
+
+  /// 主区蜡烛图表默认类型（包含样式）
+  final FlexiChartType chartType;
+
+  /// 缩放至最小蜡烛宽度时使用的线图类型
+  /// 限制为 LineChartType，因为最小宽度时蜡烛图无法正常显示
+  /// 如果为 null，则使用默认 chartType
+  final FlexiLineChartType? minWidthLineType;
+
+  /// 指定时间周期使用的图表类型映射
+  /// Key: 时间周期，Value: 对应的图表类型
+  /// 优先级高于 minWidthLineType
+  /// 匹配规则：基于 milliseconds 匹配，支持不同 [ITimeInterval] 实现互相等效
+  @IntervalChartTypesConverter()
+  final Map<ITimeInterval, FlexiChartType>? intervalChartTypes;
+
+  /// 当图表类型为线图时，是否隐藏主区的技术指标（如 MA 等）
+  /// 用于避免主线图与技术指标线重合，影响可读性
+  /// 默认值为 false，即显示所有指标
+  final bool hideMainIndicatorsInLineChartMode;
+
+  // 自定义上涨颜色
+  final Color? longColor;
+  // 自定义下跌颜色
+  final Color? shortColor;
+  // 自定义line图颜色
+  final Color? lineColor;
+
+  /// 自定义line图渐变配置. 如果为 null，则不绘制渐变填充，仅绘制线条
+  final GradientConfig? lineGradientConfig;
+
+  /// 自定义上涨渐变配置. 如果为 null，则不绘制上涨区域的渐变填充
+  final GradientConfig? longGradientConfig;
+
+  /// 自定义下跌渐变配置. 如果为 null，则不绘制下跌区域的渐变填充
+  final GradientConfig? shortGradientConfig;
+
+  @override
+  CandlePaintObject createPaintObject() => CandlePaintObject();
+
+  factory CandleIndicator.fromJson(Map<String, dynamic> json) => _$CandleIndicatorFromJson(json);
+
+  @override
+  Map<String, dynamic> toJson() => _$CandleIndicatorToJson(this);
+}
+
+class CandlePaintObject<T extends CandleIndicator> extends CandleBasePaintObject<T> with PaintCandleChartMixin {
+  double? _maxHigh, _minLow;
+
+  /// 最高价与最低价共用: 默认配置下两者是同一个 const 实例, 样式一致, 两个 key 都留在池里。
+  late final _extremePriceLabels = own(LabelPainter(capacity: 2));
+
+  late final _inViewPriceLabel = own(LabelPainter());
+  late final _countdownLabel = own(LabelPainter());
+  late final _offViewPriceLabel = own(LabelPainter());
+
+  late final _offViewArrow = own(createOffViewPriceArrow());
+
+  /// [_resolveLatestStyles] 的单项记忆: 输入与上次相同(样式按 identical)时直接返回上次的结果。
+  ({LabelStyle latestBase, LabelStyle countdownBase, bool withCountdown, bool candleColor, _LatestStyles styles})?
+  _latestStyles;
+
+  /// 日期气泡指向的蜡烛 ts, null 不显示; 存 ts 不存 index: 新蜡烛插入 index 0 时下标整体后移。
+  int? _dateMarkTs;
+  Timer? _dateMarkTimer;
+  late final _dateMarkLabel = own(LabelPainter());
+
+  /// 日期气泡指向的蜡烛 ts; null 不显示。
+  int? get dateMarkTs => _dateMarkTs;
+
+  double _latestPriceLabelWidth = 0;
+
+  @override
+  double get latestPriceLabelWidth => _latestPriceLabelWidth;
+
+  Rect? _offViewPriceLabelRect;
+
+  /// 最后价标签本帧绘出的矩形, 用于点击命中; 未画最后价时为 null。
+  Rect? get offViewPriceLabelRect => _offViewPriceLabelRect;
+
+  /// 最后价标签本帧的大小。
+  Size? get offViewPriceLabelSize => offViewPriceLabelRect?.size;
+
+  @override
+  Color get longColor => indicator.longColor ?? theme.longColor;
+
+  @override
+  Color get shortColor => indicator.shortColor ?? theme.shortColor;
+
+  @override
+  bool get hideMainIndicatorsInLineChartMode => indicator.hideMainIndicatorsInLineChartMode;
+
+  @override
+  FlexiChartType resolveChartType() {
+    // 1. 优先检查时间周期映射（基于 milliseconds 匹配）
+    final interval = klineData.interval;
+    final chartTypes = indicator.intervalChartTypes;
+    if (chartTypes != null && chartTypes.isNotEmpty) {
+      for (final entry in chartTypes.entries) {
+        if (entry.key == interval) {
+          return entry.value;
+        }
+      }
+    }
+
+    // 2. 检查是否达到最小蜡烛宽度
+    if (candleWidth <= settingConfig.candleMinWidth && indicator.minWidthLineType != null) {
+      return indicator.minWidthLineType!;
+    }
+
+    // 3. 返回默认图表类型
+    return indicator.chartType;
+  }
+
+  @mustCallSuper
+  @override
+  void didChangeDependencies(KlineSpec oldSpec) {
+    super.didChangeDependencies(oldSpec);
+    _hideDateMark();
+  }
+
+  @mustCallSuper
+  @override
+  void didUpdateIndicator(covariant T oldIndicator) {
+    super.didUpdateIndicator(oldIndicator);
+    if (!indicator.showDateMark) _hideDateMark();
+  }
+
+  @override
+  void dispose() {
+    _dateMarkTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  MinMax? computeVisibleMinMax(int start, int end) {
+    final minmax = klineData.calculateMinmax(start, end);
+    _maxHigh = minmax?.max;
+    _minLow = minmax?.min;
+    return minmax;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size, {required int start, required int end}) {
+    switch (resolveChartType()) {
+      case FlexiBarChartType(:final style):
+        paintBarChart(canvas, start: start, end: end, style: style);
+        _paintExtremeMarks(canvas, start: start, end: end);
+      case FlexiLineChartType(:final style):
+        switch (style) {
+          case ChartLineStyle.normal:
+            paintLineChart(
+              canvas,
+              start: start,
+              end: end,
+              linePaint: getLinePaint(
+                color: indicator.lineColor,
+                strokeWidth: candleLineWidth,
+              ),
+              gradient: indicator.lineGradientConfig?.createGradient(
+                baseColor: indicator.lineColor ?? theme.lineChartColor,
+              ),
+            );
+          case ChartLineStyle.updown:
+            paintUpDownLineChart(
+              canvas,
+              start: start,
+              end: end,
+              longLinePaint: getLinePaint(color: longColor),
+              shortLinePaint: getLinePaint(color: shortColor),
+              longGradient: indicator.longGradientConfig?.createGradient(
+                baseColor: longColor,
+              ),
+              shortGradient: indicator.shortGradientConfig?.createGradient(
+                baseColor: shortColor,
+              ),
+            );
+        }
+        _paintLatestPoint(canvas, size, start: start, end: end);
+    }
+  }
+
+  @override
+  void paintOverlay(Canvas canvas, Size size) {
+    // 绘制最新价刻度线与价钱标记
+    paintLatestPriceMarkers(canvas, size);
+    // 日期气泡压在最新价线之上
+    paintDateMark(canvas);
+  }
+
+  /// 显示指向 [ts] 的日期气泡, 替换已有的并重新计时; [CandleIndicator.showDateMark] 关闭时忽略。
+  @override
+  void didMoveToDate(int ts) {
+    if (!indicator.showDateMark) return;
+    final duration = indicator.dateMarkDuration;
+    _dateMarkTimer?.cancel();
+    _dateMarkTs = ts;
+    _dateMarkTimer = duration > 0 ? Timer(Duration(milliseconds: duration), _hideDateMark) : null;
+    // moveToDateTime 返回前已等过 endOfFrame, 那一帧还没有 ts。
+    context.requestRepaint();
+  }
+
+  @override
+  void paintCross(Canvas canvas, Offset offset, {FlexiCandleModel? model}) {
+    // 绘制Cross Y轴价钱刻度
+    paintYAxisTicksOnCross(
+      canvas,
+      offset,
+      precision: klineData.precision,
+      yAxisSide: indicator.yAxisSide,
+    );
+  }
+
+  @override
+  Size? paintTips(
+    Canvas canvas, {
+    FlexiCandleModel? model,
+    Offset? offset,
+    Rect? tipsRect,
+  }) {
+    return null;
+  }
+
+  /// 格式化 Y 轴价格刻度值。
+  @override
+  String formatTicksValue(double value, {required int precision}) {
+    return formatPrice(
+      value.d,
+      precision: precision,
+      cutInvalidZero: false,
+      enableGrouping: true,
+    );
+  }
+
+  /// Cross 时格式化 Y 轴上的标记值。
+  @override
+  String formatTicksValueOnCross(double value, {required int precision}) {
+    return formatPrice(
+      value.d,
+      precision: klineData.precision,
+      cutInvalidZero: false,
+    );
+  }
+
+  @override
+  bool handleTap(Offset position) {
+    final lastTxtRect = offViewPriceLabelRect?.inflate(indicator.offViewPriceMark.hitTestMargin);
+    if (lastTxtRect != null && lastTxtRect.include(position)) {
+      // 命中最后价, 回到蜡烛图初始位置。
+      context.requestMoveToInitialPosition();
+      return true;
+    }
+    return false;
+  }
+
+  /// 最后价标签末尾的箭头, 首次使用时创建一次并随本对象释放; 子类覆写可换成其他 [IconShape] 或尺寸。
+  @protected
+  ShapeImage createOffViewPriceArrow() => ShapeImage(const TriangleShape(), const Size(5, 6));
+
+  /// 最后价标签内容: 价格文本加 [createOffViewPriceArrow] 的箭头。
+  ///
+  /// 仅在缓存未命中时调用, 结果须只由 (close, precision) 与 [color] 决定; 子类覆写可替换整个内容。
+  @protected
+  InlineSpan buildOffViewPriceSpan(String price, Color color) => TextSpan(
+    children: [
+      TextSpan(text: '$price '),
+      _offViewArrow.span(color),
+    ],
+  );
+
+  /// 可见区 [klineData.start, klineData.end) 内最高价、最低价的下标。
+  ///
+  /// 满足一屏（paintDxOffset > 0）时取全局极值 `_maxHigh`、`_minLow` 的首个命中（最左、最旧）；
+  /// 不足一屏时取可见区内的极值，并列取最左。范围与绘制区间无关，展开中截断绘制区间也不改变标记位置。
+  ({int? high, int? low}) _extremeIndices() {
+    int? high, low;
+    for (var i = klineData.start; i < klineData.end; i++) {
+      final m = klineData[i];
+      if (paintDxOffset > 0) {
+        high ??= m.high == _maxHigh ? i : null;
+        low ??= m.low == _minLow ? i : null;
+      } else {
+        if (high == null || m.high > klineData[high].high) high = i;
+        if (low == null || m.low < klineData[low].low) low = i;
+      }
+    }
+    return (high: high, low: low);
+  }
+
+  /// 最高、最低价标记; 下标落在 [start, end) 内才绘制, 展开中尚未画到的极值不显示。
+  void _paintExtremeMarks(Canvas canvas, {required int start, required int end}) {
+    final (:high, :low) = _extremeIndices();
+    if (indicator.high.show && high != null && high >= start && high < end) {
+      final value = klineData[high].high;
+      if (value > 0) paintPriceMark(canvas, Offset(indexToDx(high), valueToDy(value)), value, indicator.high);
+    }
+    if (indicator.low.show && low != null && low >= start && low < end) {
+      final value = klineData[low].low;
+      if (value > 0) paintPriceMark(canvas, Offset(indexToDx(low), valueToDy(value)), value, indicator.low);
+    }
+  }
+
+  /// 绘制蜡烛图上最大最小值价钱标记.
+  void paintPriceMark(
+    Canvas canvas,
+    Offset offset,
+    double val,
+    MarkConfig markConfig,
+  ) {
+    final flag = offset.dx > chartRectWidthHalf ? -1 : 1;
+    final lineEnd = Offset(
+      offset.dx + markConfig.lineLength * flag,
+      offset.dy,
+    );
+    canvas.drawLine(
+      offset,
+      lineEnd,
+      markConfig.line.getLinePaint(theme.markLineColor),
+    );
+
+    final precision = klineData.precision;
+    _extremePriceLabels.paint(
+      canvas,
+      (val, precision),
+      build: () => formatPrice(val.d, precision: precision),
+      style: markConfig.text.toLabelStyle(textColor: theme.textColor),
+      anchor: Offset(lineEnd.dx + flag * markConfig.spacing, lineEnd.dy),
+      align: flag < 0 ? Alignment.centerRight : Alignment.centerLeft,
+    );
+  }
+
+  /// 绘制最新价刻度线与价钱标记: 最新蜡烛在视区内([isLatestCandleInView])画最新价, 否则画最后价。
+  ///
+  /// 两种标记分别由 [paintInViewPriceMark] 与 [paintOffViewPriceMark] 绘制, 子类覆写它们替换外观;
+  /// [latestPriceLabelWidth] 与最后价的命中区分别取自二者的返回值。
+  void paintLatestPriceMarkers(Canvas canvas, Size size) {
+    final model = klineData.latest;
+    if (model == null) {
+      logd('paintLatestPriceMarkers > no data!');
+      return;
+    }
+
+    final dy = clampDyInChart(valueToDy(model.close, correct: true));
+    if (isLatestCandleInView) {
+      _offViewPriceLabelRect = null;
+      _latestPriceLabelWidth = indicator.inViewPriceMark.show
+          ? paintInViewPriceMark(canvas, size, model: model, dy: dy)
+          : 0;
+    } else {
+      _offViewPriceLabelRect = indicator.offViewPriceMark.show
+          ? paintOffViewPriceMark(canvas, size, model: model, dy: dy)
+          : null;
+    }
+  }
+
+  /// 绘制最新价: 刻度线从最新蜡烛连到右缘, 价格标签贴右, 有倒计时时贴在价格正下方, 两者同宽且取较宽者。
+  ///
+  /// [dy] 是已夹进 chartRect 的最新价 Y 坐标。返回标签区宽度(含与右缘的间距), 作为 [latestPriceLabelWidth]。
+  @protected
+  double paintInViewPriceMark(Canvas canvas, Size size, {required FlexiCandleModel model, required double dy}) {
+    final mark = indicator.inViewPriceMark;
+    final halfHeight = mark.text.areaHeight / 2;
+    final lineDy = dy.clamp(drawableRect.top + halfHeight, drawableRect.bottom - halfHeight);
+
+    final rdx = chartRect.right;
+    final useCandleColor = indicator.useCandleColorForLatestPriceBackground;
+    final updownColor = model.close >= model.open ? longColor : shortColor;
+    canvas.drawLineByConfig(
+      Path()
+        ..moveTo(rdx, lineDy)
+        ..lineTo(latestCandleDx + candleWidthHalf, lineDy),
+      mark.line,
+      themeColor: useCandleColor ? updownColor : theme.markLineColor,
+    );
+
+    // 倒计时: 时间周期 > 1 秒且下次更新在未来时显示; 文本由剩余整秒数唯一决定, 以它作 key。
+    DateTime? next;
+    final now = DateTime.now();
+    if (indicator.showCountdown && klineData.interval.milliseconds > Duration.millisecondsPerSecond) {
+      next = model.nextUpdateDateTime(klineData.interval);
+      if (next != null && next.millisecondsSinceEpoch <= now.millisecondsSinceEpoch) next = null;
+    }
+
+    final styles = _resolveLatestStyles(
+      mark.text.toLabelStyle(
+        textColor: useCandleColor ? white : theme.textColor,
+        backgroundColor: useCandleColor ? updownColor : theme.latestPriceBg,
+        borderColor: useCandleColor ? null : theme.markLineColor,
+      ),
+      indicator.countdown.toLabelStyle(textColor: theme.textColor, backgroundColor: theme.countdownBg),
+      withCountdown: next != null,
+      candleColor: useCandleColor,
+    );
+
+    // 先量倒计时, 以它的宽度撑开最新价; 倒计时再按最新价的宽度画, 两者同宽。
+    final countdownEnd = next;
+    final countdownKey = countdownEnd?.difference(now).inSeconds;
+    String buildCountdown() => countdownEnd!.diffAsCountdown(now);
+    final countdownWidth = countdownEnd == null
+        ? 0.0
+        : _countdownLabel
+              .measure(countdownKey!, build: buildCountdown, style: styles.countdown, bounds: drawableRect)
+              .width;
+
+    final precision = klineData.precision;
+    final latest = _inViewPriceLabel.paint(
+      canvas,
+      (model.close, precision),
+      build: () => formatPrice(model.close.d, precision: precision, cutInvalidZero: false),
+      style: styles.latest,
+      anchor: Offset(rdx - mark.spacing, lineDy),
+      align: Alignment.centerRight,
+      bounds: drawableRect,
+      minWidth: countdownWidth,
+    );
+
+    if (countdownEnd != null) {
+      // 纵向不夹取: 最新价贴底时倒计时溢出到时间轴上。
+      _countdownLabel.paint(
+        canvas,
+        countdownKey!,
+        build: buildCountdown,
+        style: styles.countdown,
+        anchor: latest.bottomRight,
+        align: Alignment.topRight,
+        bounds: Rect.fromLTRB(drawableRect.left, latest.bottom, drawableRect.right, double.infinity),
+        minWidth: latest.width,
+      );
+    }
+    return latest.width + mark.spacing;
+  }
+
+  /// 绘制最后价: 刻度线横穿画板并在标签处断开, 标签停在最新价标签区左侧; 返回标签矩形, 用于点击命中。
+  ///
+  /// [dy] 是已夹进 chartRect 的最新价 Y 坐标。
+  @protected
+  Rect? paintOffViewPriceMark(Canvas canvas, Size size, {required FlexiCandleModel model, required double dy}) {
+    final mark = indicator.offViewPriceMark;
+    final halfHeight = mark.text.areaHeight / 2;
+    final lineDy = dy.clamp(drawableRect.top + halfHeight, drawableRect.bottom - halfHeight);
+
+    final rdx = chartRect.right;
+    final labelRight = rdx - latestPriceLabelWidth - mark.spacing;
+    final lastPath = Path()..moveTo(rdx, lineDy);
+    final lastSize = offViewPriceLabelSize;
+    if (lastSize != null) {
+      lastPath
+        ..lineTo(labelRight, lineDy)
+        ..moveTo(labelRight - lastSize.width, lineDy);
+    }
+    lastPath.lineTo(0, lineDy);
+    canvas.drawLineByConfig(lastPath, mark.line, themeColor: theme.markLineColor);
+
+    final precision = klineData.precision;
+    final style = mark.text.toLabelStyle(
+      textColor: theme.lastPriceColor,
+      backgroundColor: theme.lastPriceBg,
+    );
+    return _offViewPriceLabel.paint(
+      canvas,
+      (model.close, precision),
+      // 箭头颜色取自 style: 颜色一变 style.text 随之变, 排版缓存被丢弃后 build 会重跑。
+      build: () => buildOffViewPriceSpan(
+        formatPrice(model.close.d, precision: precision, cutInvalidZero: false),
+        style.text.color ?? theme.lastPriceColor,
+      ),
+      style: style,
+      anchor: Offset(labelRight, lineDy),
+      align: Alignment.centerRight,
+      bounds: drawableRect,
+    );
+  }
+
+  /// 最新价与倒计时的派生样式: 有倒计时时最新价只留上圆角, 倒计时以其上圆角作下圆角;
+  /// 涨跌色背景时边框透明。倒计时不用 padding, 改由行高撑到 areaHeight - 1。
+  _LatestStyles _resolveLatestStyles(
+    LabelStyle latestBase,
+    LabelStyle countdownBase, {
+    required bool withCountdown,
+    required bool candleColor,
+  }) {
+    final memo = _latestStyles;
+    if (memo != null &&
+        identical(memo.latestBase, latestBase) &&
+        identical(memo.countdownBase, countdownBase) &&
+        memo.withCountdown == withCountdown &&
+        memo.candleColor == candleColor) {
+      return memo.styles;
+    }
+
+    final radius = indicator.inViewPriceMark.text.borderRadius;
+    var latest = latestBase;
+    final decoration = latestBase.decoration;
+    final shape = decoration?.shape;
+    if (decoration != null && shape is RoundedRectangleBorder && (withCountdown || candleColor)) {
+      latest = latestBase.copyWith(
+        decoration: ShapeDecoration(
+          color: decoration.color,
+          gradient: decoration.gradient,
+          shadows: decoration.shadows,
+          shape: shape.copyWith(
+            side: candleColor ? shape.side.copyWith(color: transparent) : null,
+            borderRadius: withCountdown && radius != null
+                ? radius.copyWith(bottomLeft: Radius.zero, bottomRight: Radius.zero)
+                : null,
+          ),
+        ),
+      );
+    }
+
+    final config = indicator.countdown;
+    final countdown = countdownBase.copyWith(
+      text: countdownBase.text.copyWith(height: (config.areaHeight - 1) / config.textHeight),
+      maxLines: config.maxLines ?? 1,
+      padding: EdgeInsets.zero,
+      decoration: ShapeDecoration(
+        color: countdownBase.decoration?.color,
+        gradient: countdownBase.decoration?.gradient,
+        shadows: countdownBase.decoration?.shadows,
+        // copyWith 保留 toLabelStyle 产出的边框渐变。
+        shape: (countdownBase.decoration?.shape as RoundedRectangleBorder? ?? const RoundedRectangleBorder()).copyWith(
+          side: BorderSide(
+            color: candleColor ? transparent : theme.markLineColor,
+            width: config.border?.width ?? 0.5,
+          ),
+          borderRadius: radius == null
+              ? BorderRadius.zero
+              : BorderRadius.only(bottomLeft: radius.topLeft, bottomRight: radius.topRight),
+        ),
+      ),
+    );
+
+    final styles = (latest: latest, countdown: countdown);
+    _latestStyles = (
+      latestBase: latestBase,
+      countdownBase: countdownBase,
+      withCountdown: withCountdown,
+      candleColor: candleColor,
+      styles: styles,
+    );
+    return styles;
+  }
+
+  /// 绘制最新蜡烛点; 最新蜡烛的下标落在 [start, end) 内才绘制。
+  void _paintLatestPoint(Canvas canvas, Size size, {required int start, required int end}) {
+    if (!indicator.showLatestPoint) return;
+    if (indicator.latestPoint == null) return;
+    final latestIndex = klineData.length - 1;
+    if (latestIndex < start || latestIndex >= end) return;
+    final model = klineData.latest;
+    if (model == null) {
+      logd('paintLatestPoint > no data!');
+      return;
+    }
+    if (!isLatestCandleInView) {
+      // 最新蜡烛在最新价标签区之下或已移出, 不绘制点
+      return;
+    }
+
+    final point = indicator.latestPoint!;
+    final offset = Offset(
+      latestCandleDx,
+      clampDyInChart(valueToDy(model.close, correct: true)),
+    );
+    canvas.drawCirclePoint(
+      offset,
+      point,
+      themeColor: theme.lineChartColor,
+      themeBorderColor: theme.lineChartColor,
+    );
+  }
+
+  /// 计时到期、换 spec 或关闭开关时清空日期气泡。
+  void _hideDateMark() {
+    _dateMarkTimer?.cancel();
+    _dateMarkTimer = null;
+    if (_dateMarkTs == null) return;
+    _dateMarkTs = null;
+    context.requestRepaint();
+  }
+
+  /// 日期气泡内容, 默认是日期文本; 子类覆写可换格式(时区、星期)或加图标。
+  ///
+  /// 仅在缓存未命中时调用, 结果须只由 (ts, interval) 与 [color] 决定; 外观由 [CandleIndicator.dateMark] 决定。
+  @protected
+  InlineSpan buildDateMarkSpan(FlexiCandleModel model, Color color) => TextSpan(
+    text: model.formatDateTime(klineData.interval),
+  );
+
+  /// 绘制日期气泡: 每帧按 ts 重新锚定, 随平移、缩放与 Y 轴调整联动; 目标蜡烛不在可视区或已不在数据中时不画。
+  @protected
+  void paintDateMark(Canvas canvas) {
+    final ts = _dateMarkTs;
+    if (ts == null) return;
+    final i = klineData.indexAtOrBefore(ts);
+    if (i == null || i < klineData.start || i >= klineData.end || klineData[i].ts != ts) return;
+
+    final model = klineData[i];
+    final bubble = indicator.dateMark;
+    final (top, bottom) = resolveChartType() is FlexiLineChartType
+        ? (model.close, model.close)
+        : (model.high, model.low);
+    // 同 paintBarChart: 蜡烛中心; 线图退化为 close 处高度为 0 的矩形。
+    final dx = indexToDx(i);
+    final half = candleWidth / 2;
+    final target = Rect.fromLTRB(dx - half, valueToDy(top, correct: true), dx + half, valueToDy(bottom, correct: true));
+
+    // 边框兜底取文本色: 与 crossTextBg 底色对比清楚, 动态边框渐变以它为基色。
+    LabelStyle styleOf(AxisDirection side) => bubble.toLabelStyle(
+      side,
+      textColor: theme.crossTextColor,
+      backgroundColor: theme.crossTextBg,
+      borderColor: theme.crossTextColor,
+    );
+    _dateMarkLabel.paintAround(
+      canvas,
+      (ts, klineData.interval),
+      build: () => buildDateMarkSpan(model, bubble.text.style.color ?? theme.crossTextColor),
+      styleOf: styleOf,
+      target: target,
+      side: bubble.placement,
+      spacing: bubble.spacing,
+      flip: bubble.flip,
+      bounds: drawableRect,
+    );
+  }
+}

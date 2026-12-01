@@ -30,7 +30,8 @@ abstract interface class IKlinePage {
 }
 
 mixin KlinePageDataUpdateMixin<T extends ConsumerStatefulWidget>
-    on ConsumerState<T> implements IKlinePage {
+    on ConsumerState<T>
+    implements IKlinePage {
   late KlineSpec req;
 
   CancelToken? cancelToken;
@@ -46,10 +47,7 @@ mixin KlinePageDataUpdateMixin<T extends ConsumerStatefulWidget>
     super.dispose();
   }
 
-  Future<void> initKlineData(
-    KlineSpec request, {
-    bool reset = false,
-  }) async {
+  Future<void> initKlineData(KlineSpec request, {bool reset = false}) async {
     final requestSequence = ++_klineRequestSequence;
     _stopKlineRealtime();
     flexiKlineController.switchKlineData(request, useCacheFirst: !reset);
@@ -57,10 +55,7 @@ mixin KlinePageDataUpdateMixin<T extends ConsumerStatefulWidget>
     cancelToken?.cancel();
     final token = CancelToken();
     cancelToken = token;
-    final resp = await api.getMarketCandles(
-      request,
-      cancelToken: token,
-    );
+    final resp = await api.getMarketCandles(request, cancelToken: token);
     if (identical(cancelToken, token)) {
       cancelToken = null;
     }
@@ -90,16 +85,13 @@ mixin KlinePageDataUpdateMixin<T extends ConsumerStatefulWidget>
     // await Future.delayed(const Duration(milliseconds: 2000)); // 模拟延时, 展示loading
     final token = CancelToken();
     cancelToken = token;
-    final resp = await api.getHistoryCandles(
-      request,
-      cancelToken: token,
-    );
+    final resp = await api.getHistoryCandles(request, cancelToken: token);
     if (identical(cancelToken, token)) {
       cancelToken = null;
     }
     if (!mounted || token.isCancelled) return;
     if (resp.success && resp.data != null && resp.data!.isNotEmpty) {
-      flexiKlineController.appendHistoryKlineData(request, resp.data!);
+      flexiKlineController.prependHistoryKlineData(request, resp.data!);
     } else {
       flexiKlineController.stopLoading(spec: request);
       if (resp.msg.isNotEmpty) {
@@ -110,16 +102,18 @@ mixin KlinePageDataUpdateMixin<T extends ConsumerStatefulWidget>
 
   void _startKlineRealtime(KlineSpec request) {
     _klineWsClient = OkxKlineWsClient();
-    _klineWsSubscription = _klineWsClient!.subscribeCandles(request).listen(
-      (candles) {
-        if (!mounted || candles.isEmpty) return;
-        if (flexiKlineController.klineData.spec.key != request.key) return;
-        flexiKlineController.updateLatestKlineData(request, candles);
-      },
-      onError: (Object error, StackTrace stackTrace) {
-        // 实时连接失败不阻塞 REST 首屏行情，下一轮由 WS 客户端自动重连。
-      },
-    );
+    _klineWsSubscription = _klineWsClient!
+        .subscribeCandles(request)
+        .listen(
+          (candles) {
+            if (!mounted || candles.isEmpty) return;
+            if (flexiKlineController.klineData.spec.key != request.key) return;
+            flexiKlineController.updateLatestKlineData(request, candles);
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            // 实时连接失败不阻塞 REST 首屏行情，下一轮由 WS 客户端自动重连。
+          },
+        );
   }
 
   void _stopKlineRealtime() {
@@ -131,9 +125,9 @@ mixin KlinePageDataUpdateMixin<T extends ConsumerStatefulWidget>
 
   /// 交易对变更回调
   void onChangeTradingSymbol(MarketTicker ticker) {
-    final p = ref.read(instrumentsMgrProvider.notifier).getPrecision(
-          ticker.instId,
-        );
+    final p = ref
+        .read(instrumentsMgrProvider.notifier)
+        .getPrecision(ticker.instId);
     req = KlineSpec(
       symbol: ticker.instId,
       interval: req.interval,

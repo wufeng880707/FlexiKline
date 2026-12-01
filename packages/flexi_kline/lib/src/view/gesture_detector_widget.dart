@@ -1,0 +1,271 @@
+import 'dart:async';
+import 'dart:ui';
+
+import 'package:flutter/widgets.dart';
+
+import '../config/gesture_config/gesture_config.dart';
+import '../config/tolerance_config/tolerance_config.dart';
+import '../constant.dart';
+import '../framework/draw/overlay.dart';
+import '../framework/logger.dart';
+import '../kline_controller.dart';
+import '../utils/algorithm_util.dart';
+
+/// 双击回调，[position] 为第二下按下的落点（画布坐标）。
+typedef FlexiDoubleTapCallback = void Function(Offset position);
+
+abstract class GestureDetectorWidget extends StatefulWidget {
+  const GestureDetectorWidget({
+    super.key,
+    required this.controller,
+    this.onDoubleTap,
+  });
+
+  final FlexiKlineController controller;
+  final FlexiDoubleTapCallback? onDoubleTap;
+
+  @override
+  GestureDetectorState<GestureDetectorWidget> createState();
+}
+
+abstract class GestureDetectorState<T extends GestureDetectorWidget> extends State<T>
+    with TickerProviderStateMixin, FlexiLog {
+  AnimationController? animationController;
+
+  FlexiKlineController get controller => widget.controller;
+
+  GestureConfig get gestureConfig => widget.controller.gestureConfig;
+
+  DrawState get drawState => controller.drawState;
+
+  @override
+  void initState() {
+    super.initState();
+    logger = controller.logger;
+    controller.moveToPositionCallback = moveToPosition;
+  }
+
+  @override
+  void didUpdateWidget(covariant T oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.moveToPositionCallback = null;
+      logger = widget.controller.logger;
+      widget.controller.moveToPositionCallback = moveToPosition;
+      onControllerReplaced(oldWidget.controller, widget.controller);
+    }
+  }
+
+  /// Controller 被父组件替换时回调，子类可重写以迁移绑定在旧 controller 上的监听器。
+  @protected
+  void onControllerReplaced(FlexiKlineController oldController, FlexiKlineController newController) {}
+
+  @protected
+  bool handleDrawTapUp(
+    TapUpDetails details, {
+    required Offset? Function() drawingOffset,
+    required void Function(Offset position) onDrawingConfirm,
+    required void Function(Offset position) onEditingConfirm,
+  }) {
+    if (!controller.isDrawVisible) return false;
+
+    switch (drawState) {
+      case Drawing():
+        final offset = drawingOffset();
+        if (offset != null && offset.isFinite) {
+          logd('onTapUp draw(drawing) confirm pointer:$offset');
+          onDrawingConfirm(offset);
+        }
+        return true;
+      case Editing():
+        final offset = details.localPosition;
+        final object = controller.hitTestDrawObject(offset);
+        if (object != null && object != drawState.object) {
+          logd('onTapUp draw(editing) switch object:$object');
+          controller.onDrawSelect(object);
+        } else {
+          logd('onTapUp draw(editing) confirm offset:$offset');
+          onEditingConfirm(offset);
+        }
+        return true;
+      case Exited():
+        if (controller.drawConfig.allowSelectWhenExit) {
+          final object = controller.hitTestDrawObject(details.localPosition);
+          if (object != null) {
+            logd('onTapUp draw(exited) select object:$object');
+            controller.onDrawSelect(object);
+            return true;
+          }
+        }
+        return false;
+      case Prepared():
+        final object = controller.hitTestDrawObject(details.localPosition);
+        if (object != null) {
+          logd('onTapUp draw(prepared) select object:$object');
+          controller.onDrawSelect(object);
+          return true;
+        }
+        return false;
+    }
+  }
+
+  @override
+  void dispose() {
+    cancelPositionAnimation();
+    controller.moveToPositionCallback = null;
+    super.dispose();
+  }
+
+  Offset? _doubleTapPosition;
+
+  /// 双击识别器的回调。宿主未设 [GestureDetectorWidget.onDoubleTap] 时不挂，识别器不进竞技场，
+  /// 单击不必等双击超时。
+  @protected
+  void onDoubleTapDown(TapDownDetails details) => _doubleTapPosition = details.localPosition;
+
+  @protected
+  void onDoubleTap() {
+    final position = _doubleTapPosition;
+    _doubleTapPosition = null;
+    if (position != null) widget.onDoubleTap?.call(position);
+  }
+
+  /// 惯性平移的准入判定：够条件则返回预测的平移距离与时长，否则返回 null。
+  ///
+  /// [canceled] 为本轮是否出现过 `PointerCancel`。cancel 意味着系统接管了手势（来电、
+  /// 应用切后台、父级抢占），指针并非被主动甩出，继续滚动是错的——这条判据与输入设备
+  /// 无关，两端同源。
+  ///
+  /// 判定与后续流程分开：抬手后要不要复位光标、清哪个 session，是两端各自的事。
+  @protected
+  ({double distance, int duration})? resolveInertialPan(
+    double velocity, {
+    required bool canceled,
+  }) {
+    if (canceled || !gestureConfig.enableInertialPan) return null;
+    if (controller.klineData.isEmpty) return null;
+    if (velocity < 0 && !controller.canPanRTL) return null;
+    if (velocity > 0 && !controller.canPanLTR) return null;
+
+    final tolerance = gestureConfig.tolerance;
+    final distance = velocity * tolerance.distanceFactor;
+    final duration = calcuInertialPanDuration(distance, maxDuration: tolerance.maxDuration);
+    // 平移距离为 0 或不足 1ms, 无需继续平移。
+    if (distance.abs() < precisionError || duration <= 1) return null;
+    return (distance: distance, duration: duration);
+  }
+
+  /// 取消当前的位置动画。
+  @protected
+  void cancelPositionAnimation() {
+    final current = animationController;
+    animationController = null;
+    current?.dispose();
+  }
+
+  /// 打断进行中的位置动画（惯性平移或指定日期定位），并归位它写下的平移平滑因子。
+  ///
+  /// [animateToPosition] 的 `onCompleted` 只在动画自然跑完时执行，被打断时不会。而动画每帧
+  /// 都经 [ChartBinding.onChartMove] 写入 `_panSmoothFactor`，不归位会让 Y 轴的 minMax 一直
+  /// 走插值、且 `clipRect` 停在 `canvasRect` 而非 `mainRect`。
+  @protected
+  void stopPositionAnimation() {
+    controller.cancelReveal();
+    if (animationController == null) return;
+    cancelPositionAnimation();
+    controller.onChartPanEnd();
+  }
+
+  /// 以动画的形式从[begin]移动到[end]指定位置。
+  /// [duration] 为零时同步完成: 打断进行中的动画后一次性平移, 不经过 ticker 与帧等待。
+  /// [duration] 为空时按惯性规则计算时长, 与 [animateToPosition] 的 `panDuration` 一致.
+  Future<bool> moveToPosition(double begin, double end, {Duration? duration}) {
+    if (!mounted || !controller.isMounted) return Future.value(false);
+
+    if (duration == Duration.zero) {
+      cancelPositionAnimation();
+      controller.onChartMove(Offset(end - begin, 0));
+      controller.onChartPanEnd();
+      return Future.value(true);
+    }
+
+    return animateToPosition(
+      begin,
+      end,
+      panDuration: duration,
+      onCompleted: controller.onChartPanEnd,
+    );
+  }
+
+  /// 以动画的形式从[begin]移动到[end]指定位置
+  /// [panDuration] 移动时长, 单位毫秒; 如果未指定, 则根据[begin]和[end]的差值计算出合适的时长
+  /// [tolerance] 惯性平移参数
+  /// [onCompleted] 动画完成回调
+  @protected
+  Future<bool> animateToPosition(
+    double begin,
+    double end, {
+    Duration? panDuration,
+    ToleranceConfig? tolerance,
+    FutureOr<void> Function()? onCompleted,
+  }) async {
+    cancelPositionAnimation();
+    if (!mounted || !controller.isMounted) return false;
+
+    if ((begin - end).abs() < precisionError) {
+      logd('animateToPosition begin:$begin end:$end no need to move!');
+      await onCompleted?.call();
+      await WidgetsBinding.instance.endOfFrame;
+      return mounted && controller.isMounted;
+    }
+
+    final effectiveTolerance = tolerance ?? gestureConfig.tolerance;
+    final effectivePanDuration =
+        panDuration ??
+        Duration(
+          milliseconds: calcuInertialPanDuration(
+            (begin - end).abs(),
+            maxDuration: effectiveTolerance.maxDuration,
+          ),
+        );
+
+    final current = AnimationController(
+      vsync: this,
+      duration: effectivePanDuration,
+    );
+    animationController = current;
+
+    logd('animateToPosition begin:$begin end:$end panDuration:${effectivePanDuration.inMilliseconds}');
+    final animation = Tween(
+      begin: begin,
+      end: end,
+    ).chain(CurveTween(curve: effectiveTolerance.curve)).animate(current);
+
+    // 差分基准: 动画每帧把位移增量交给 [ChartBinding.onChartMove], 纵向恒为 0。
+    var last = begin;
+    animation.addListener(() {
+      final value = animation.value;
+      final delta = value - last;
+      last = value;
+      final progress = current.value;
+      final sf = effectiveTolerance.panSmoothFactor;
+      final tp = effectiveTolerance.convergenceRatio;
+      final smoothFactor = progress < tp ? sf : lerpDouble(sf, 1.0, (progress - tp) / (1.0 - tp))!;
+      controller.onChartMove(Offset(delta, 0), smoothFactor: smoothFactor);
+    });
+
+    try {
+      await current.forward().orCancel;
+      await onCompleted?.call();
+      await WidgetsBinding.instance.endOfFrame;
+      return mounted && controller.isMounted;
+    } on TickerCanceled {
+      return false;
+    } finally {
+      if (identical(animationController, current)) {
+        animationController = null;
+        current.dispose();
+      }
+    }
+  }
+}

@@ -23,9 +23,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 const okxBusinessWsUrl = 'wss://ws.okx.com:8443/ws/v5/business';
 
 class OkxKlineWsClient {
-  OkxKlineWsClient({
-    this.url = okxBusinessWsUrl,
-  });
+  OkxKlineWsClient({this.url = okxBusinessWsUrl});
 
   final String url;
   final _controller = StreamController<List<CandleModel>>.broadcast();
@@ -85,16 +83,18 @@ class OkxKlineWsClient {
     );
 
     unawaited(
-      channel.ready.then((_) {
-        if (_closed || connectionId != _connectionId) return;
-        _reconnectAttempt = 0;
-        _sendSubscribe(spec);
-        _startHeartbeat();
-      }).catchError((Object error, StackTrace stackTrace) {
-        if (connectionId != _connectionId) return;
-        if (!_controller.isClosed) _controller.addError(error, stackTrace);
-        _scheduleReconnect(connectionId);
-      }),
+      channel.ready
+          .then((_) {
+            if (_closed || connectionId != _connectionId) return;
+            _reconnectAttempt = 0;
+            _sendSubscribe(spec);
+            _startHeartbeat();
+          })
+          .catchError((Object error, StackTrace stackTrace) {
+            if (connectionId != _connectionId) return;
+            if (!_controller.isClosed) _controller.addError(error, stackTrace);
+            _scheduleReconnect(connectionId);
+          }),
     );
   }
 
@@ -103,10 +103,7 @@ class OkxKlineWsClient {
       jsonEncode({
         'op': 'subscribe',
         'args': [
-          {
-            'channel': spec.okxCandleChannel,
-            'instId': spec.symbol,
-          },
+          {'channel': spec.okxCandleChannel, 'instId': spec.symbol},
         ],
       }),
     );
@@ -161,7 +158,8 @@ List<CandleModel> parseOkxKlineWsCandles(dynamic message) {
   if (data is! List<dynamic> || data.isEmpty) return const [];
 
   try {
-    return CandleModel.fromDataList(data);
+    return CandleModel.fromDataList(data)
+      ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
   } on Object {
     return const [];
   }

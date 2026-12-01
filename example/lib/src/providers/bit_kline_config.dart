@@ -22,6 +22,7 @@ import 'package:example/src/theme/flexi_theme.dart';
 import 'package:example/src/utils/cache_util.dart';
 import 'package:flexi_formatter/date_time.dart' show TimeUnit;
 import 'package:flexi_kline/flexi_kline.dart' hide Overlay;
+import 'package:flexi_kline_draw_tools/flexi_kline_draw_tools.dart';
 import 'package:flexi_kline/flexi_kline.dart' as flexi_overlay show Overlay;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -31,12 +32,10 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 abstract class BaseBitFlexiKlineTheme implements IFlexiKlineTheme {
   abstract String key;
 
-// 添加构造函数接收动态颜色
-  BaseBitFlexiKlineTheme({
-    required Color long,
-    required Color short,
-  })  : longColor = long,
-        shortColor = short;
+  // 添加构造函数接收动态颜色
+  BaseBitFlexiKlineTheme({required Color long, required Color short})
+    : longColor = long,
+      shortColor = short;
 
   @override
   final Color longColor;
@@ -57,10 +56,8 @@ abstract class BaseBitFlexiKlineTheme implements IFlexiKlineTheme {
   Color transparent = Colors.transparent;
 
   double? _scale;
-  double get scale => _scale ??= math.min(
-        ScreenUtil().scaleWidth,
-        ScreenUtil().scaleHeight,
-      );
+  double get scale =>
+      _scale ??= math.min(ScreenUtil().scaleWidth, ScreenUtil().scaleHeight);
 
   double? _pixel;
   double get pixel {
@@ -78,10 +75,7 @@ abstract class BaseBitFlexiKlineTheme implements IFlexiKlineTheme {
 
 class BitFlexiKlineLightTheme extends BaseBitFlexiKlineTheme {
   // 透传参数给父类
-  BitFlexiKlineLightTheme({
-    required super.long,
-    required super.short,
-  });
+  BitFlexiKlineLightTheme({required super.long, required super.short});
 
   @override
   String key = 'flexi_kline_config_key_bit-light';
@@ -147,10 +141,7 @@ class BitFlexiKlineLightTheme extends BaseBitFlexiKlineTheme {
 }
 
 class BitFlexiKlineDarkTheme extends BaseBitFlexiKlineTheme {
-  BitFlexiKlineDarkTheme({
-    required super.long,
-    required super.short,
-  });
+  BitFlexiKlineDarkTheme({required super.long, required super.short});
 
   @override
   String key = 'flexi_kline_config_key_bit-dark';
@@ -276,8 +267,9 @@ class BitFlexiKlineConfiguration
   // 加载指标JSON配置
   Future<Map<String, dynamic>?> _loadIndicatorJsonConfig() async {
     try {
-      final String jsonString = await rootBundle
-          .loadString('lib/flexi_kline_indicators_configuration.json');
+      final String jsonString = await rootBundle.loadString(
+        'lib/flexi_kline_indicators_configuration.json',
+      );
       final Map<String, dynamic> config = jsonDecode(jsonString);
       defLogger.d('Successfully loaded indicator JSON config for bit theme');
       return config;
@@ -290,8 +282,9 @@ class BitFlexiKlineConfiguration
   // 加载主题JSON配置
   Future<Map<String, dynamic>?> _loadThemeJsonConfig() async {
     try {
-      final String jsonString = await rootBundle
-          .loadString('lib/default_flexi_kline_configuration.json');
+      final String jsonString = await rootBundle.loadString(
+        'lib/default_flexi_kline_configuration.json',
+      );
       final Map<String, dynamic> config = jsonDecode(jsonString);
       defLogger.d('Successfully loaded theme JSON config for bit theme');
       return config;
@@ -354,12 +347,15 @@ class BitFlexiKlineConfiguration
           // 保存到缓存以供下次使用
           await setConfig('flexi_kline_config', config.toJson());
           defLogger.d(
-              'Generated and cached FlexiKlineConfig from JSON for bit theme');
+            'Generated and cached FlexiKlineConfig from JSON for bit theme',
+          );
         }
       }
     } catch (e, stack) {
-      defLogger.e('Error generating config from JSON for bit theme: $e',
-          stackTrace: stack);
+      defLogger.e(
+        'Error generating config from JSON for bit theme: $e',
+        stackTrace: stack,
+      );
     }
   }
 
@@ -372,8 +368,9 @@ class BitFlexiKlineConfiguration
       final gesture = _parseGestureConfig(jsonConfig['gesture']);
       final cross = _parseCrossConfig(jsonConfig['cross']);
       final draw = _parseDrawConfig(jsonConfig['draw']);
-      final mainIndicator =
-          _parseMainIndicatorConfig(jsonConfig['mainIndicator']);
+      final mainIndicator = _parseMainIndicatorConfig(
+        jsonConfig['mainIndicator'],
+      );
 
       // 将解析出的配置传给 gen...Config 方法，让它与 Theme 默认值(主要是颜色)进行合并
       // 这样既保留了 JSON 中的结构设置，又能在 Theme 变化时正确应用颜色
@@ -387,29 +384,29 @@ class BitFlexiKlineConfiguration
         sub: <IIndicatorKey>{}, // 副指标通过单独的方法管理
       );
     } catch (e, stack) {
-      defLogger.e('Error parsing JSON config for bit theme: $e',
-          stackTrace: stack);
+      defLogger.e(
+        'Error parsing JSON config for bit theme: $e',
+        stackTrace: stack,
+      );
       return null;
     }
   }
 
   @override
   CrossConfig genCrossConfig([CrossConfig? cross]) {
-    return super.genCrossConfig(cross).copyWith(
-          moveByCandleInBlank: true,
-        );
+    return super.genCrossConfig(cross).copyWith(moveByCandleInBlank: true);
   }
 
   @override
   DrawConfig genDrawConfig([DrawConfig? draw]) {
-    return super.genDrawConfig(draw).copyWith(
-          enable: true,
-        );
+    return super.genDrawConfig(draw).copyWith(enable: true);
   }
 
   @override
   GestureConfig genGestureConfig([GestureConfig? gesture]) {
-    return super.genGestureConfig(gesture).copyWith(
+    return super
+        .genGestureConfig(gesture)
+        .copyWith(
           tolerance: ToleranceConfig(distanceFactor: 0.5),
           enableZoom: true,
           useCustomZoomRect: false,
@@ -418,22 +415,14 @@ class BitFlexiKlineConfiguration
 
   @override
   SettingConfig genSettingConfig([SettingConfig? setting]) {
-    final theme = ref.read(bitFlexiKlineThemeProvider);
-    final config = super.genSettingConfig(setting);
-    return super.genSettingConfig(setting).copyWith(
-          candleFixedSpacing: null,
-          candleSpacingParts: 7,
-          loading: config.loading.copyWith(
-            backgroundColor: theme.countdownBg,
-            valueColor: theme.crosshairColor,
-          ),
-        );
+    return super
+        .genSettingConfig(setting)
+        .copyWith(candleFixedSpacing: null, candleSpacingParts: 7);
   }
 
   IndicatorBuilder<TimeIndicator> get timeIndicatorBuilder {
-    return (json) => TimeIndicator.fromJson(json).copyWith(
-          position: DrawPosition.bottom,
-        );
+    return (json) =>
+        TimeIndicator.fromJson(json).copyWith(position: DrawPosition.bottom);
   }
 
   @override
@@ -445,9 +434,7 @@ class BitFlexiKlineConfiguration
 
   @override
   TimeBaseIndicator get time {
-    return timeIndicatorBuilder(
-      getConfig(timeIndicatorKey.id) ?? const {},
-    );
+    return timeIndicatorBuilder(getConfig(timeIndicatorKey.id) ?? const {});
   }
 
   @override
@@ -473,8 +460,10 @@ class BitFlexiKlineConfiguration
         final json = jsonDecode(jsonStr);
         if (json is List) {
           return json
-              .map((e) =>
-                  flexi_overlay.Overlay.fromJson(e as Map<String, dynamic>))
+              .map(
+                (e) =>
+                    flexi_overlay.Overlay.fromJson(e as Map<String, dynamic>),
+              )
               .toList();
         }
       }
@@ -536,8 +525,10 @@ class BitFlexiKlineConfiguration
         final json = jsonDecode(jsonStr);
         if (json is List) {
           return json
-              .map((e) =>
-                  flexi_overlay.Overlay.fromJson(e as Map<String, dynamic>))
+              .map(
+                (e) =>
+                    flexi_overlay.Overlay.fromJson(e as Map<String, dynamic>),
+              )
               .toList();
         }
       }
@@ -548,7 +539,9 @@ class BitFlexiKlineConfiguration
   }
 
   void saveDrawOverlayList(
-      String instId, Iterable<flexi_overlay.Overlay> list) {
+    String instId,
+    Iterable<flexi_overlay.Overlay> list,
+  ) {
     try {
       final jsonList = list.map((overlay) => overlay.toJson()).toList();
       final jsonSrc = jsonEncode(jsonList);
@@ -559,8 +552,9 @@ class BitFlexiKlineConfiguration
   }
 
   @override
-  MainPaintObjectIndicator genMainIndicator(
-      [MainPaintObjectIndicator<Indicator>? mainIndicator]) {
+  MainPaintObjectIndicator genMainIndicator([
+    MainPaintObjectIndicator<Indicator>? mainIndicator,
+  ]) {
     final theme = ref.read(bitFlexiKlineThemeProvider);
     // 确保TradeMarkIndicator始终存在（即使默认隐藏）
     final children = <IIndicatorKey>{};
@@ -589,10 +583,12 @@ class BitFlexiKlineConfiguration
     final cachedConfig = getConfig('mainIndicatorBuilders');
     if (cachedConfig != null) {
       try {
-        _cachedMainIndicatorBuilders =
-            _buildMainIndicatorsFromConfig(cachedConfig);
+        _cachedMainIndicatorBuilders = _buildMainIndicatorsFromConfig(
+          cachedConfig,
+        );
         defLogger.d(
-            '✅ Loaded ${_cachedMainIndicatorBuilders!.length} main indicators from cache (bit theme)');
+          '✅ Loaded ${_cachedMainIndicatorBuilders!.length} main indicators from cache (bit theme)',
+        );
       } catch (e) {
         defLogger.e('❌ Failed to build main indicators from cached config: $e');
         _cachedMainIndicatorBuilders = null;
@@ -608,7 +604,8 @@ class BitFlexiKlineConfiguration
           _loadMainIndicatorsFromJsonAsync();
         } else {
           defLogger.d(
-              '✅ Loaded ${_cachedMainIndicatorBuilders!.length} main indicators from JSON (bit theme)');
+            '✅ Loaded ${_cachedMainIndicatorBuilders!.length} main indicators from JSON (bit theme)',
+          );
         }
       } catch (e) {
         defLogger.e('❌ Failed to load main indicators from JSON: $e');
@@ -619,7 +616,8 @@ class BitFlexiKlineConfiguration
     if (_cachedMainIndicatorBuilders == null) {
       _cachedMainIndicatorBuilders = getDefaultMainIndicatorBuilders();
       defLogger.d(
-          '✅ Using ${_cachedMainIndicatorBuilders!.length} default main indicators (bit theme)');
+        '✅ Using ${_cachedMainIndicatorBuilders!.length} default main indicators (bit theme)',
+      );
     }
 
     return _withBusinessMainIndicatorBuilders(_cachedMainIndicatorBuilders!);
@@ -659,8 +657,9 @@ class BitFlexiKlineConfiguration
   Map<IIndicatorKey, IndicatorBuilder>? _loadMainIndicatorsFromJsonSync() {
     // Flutter中无法真正同步加载assets，这里返回null
     // 实际的JSON加载会在异步方法中完成
-    defLogger
-        .w('⚠️ Sync JSON loading not available for bit theme, will load async');
+    defLogger.w(
+      '⚠️ Sync JSON loading not available for bit theme, will load async',
+    );
     return null;
   }
 
@@ -671,20 +670,24 @@ class BitFlexiKlineConfiguration
       if (jsonConfig != null && jsonConfig['mainIndicators'] != null) {
         final mainIndicators =
             jsonConfig['mainIndicators'] as Map<String, dynamic>;
-        _cachedMainIndicatorBuilders =
-            _buildMainIndicatorsFromConfig(mainIndicators);
+        _cachedMainIndicatorBuilders = _buildMainIndicatorsFromConfig(
+          mainIndicators,
+        );
 
         // ✅ 关键修复：保存完整的配置参数到缓存
         await setConfig('mainIndicatorBuilders', mainIndicators);
 
         defLogger.d(
-            '✅ Async loaded ${_cachedMainIndicatorBuilders!.length} main indicators from JSON (bit theme)');
+          '✅ Async loaded ${_cachedMainIndicatorBuilders!.length} main indicators from JSON (bit theme)',
+        );
       } else {
         defLogger.w('⚠️ No mainIndicators found in JSON config (bit theme)');
       }
     } catch (e, stack) {
-      defLogger.e('❌ Error loading main indicators from JSON (bit theme): $e',
-          stackTrace: stack);
+      defLogger.e(
+        '❌ Error loading main indicators from JSON (bit theme): $e',
+        stackTrace: stack,
+      );
     }
   }
 
@@ -695,7 +698,8 @@ class BitFlexiKlineConfiguration
     if (_cachedSubIndicatorBuilders != null) {
       // 合并super指标并返回
       final result = Map<IIndicatorKey, IndicatorBuilder>.from(
-          _cachedSubIndicatorBuilders!);
+        _cachedSubIndicatorBuilders!,
+      );
       final superBuilders = <IIndicatorKey, IndicatorBuilder>{};
       result.addAll(superBuilders);
       return result;
@@ -707,10 +711,12 @@ class BitFlexiKlineConfiguration
     final cachedConfig = getConfig('subIndicatorBuilders');
     if (cachedConfig != null) {
       try {
-        _cachedSubIndicatorBuilders =
-            _buildSubIndicatorsFromConfig(cachedConfig);
+        _cachedSubIndicatorBuilders = _buildSubIndicatorsFromConfig(
+          cachedConfig,
+        );
         defLogger.d(
-            '✅ Loaded ${_cachedSubIndicatorBuilders!.length} sub indicators from cache (bit theme)');
+          '✅ Loaded ${_cachedSubIndicatorBuilders!.length} sub indicators from cache (bit theme)',
+        );
       } catch (e) {
         defLogger.e('❌ Failed to build sub indicators from cached config: $e');
         _cachedSubIndicatorBuilders = null;
@@ -726,7 +732,8 @@ class BitFlexiKlineConfiguration
           _loadSubIndicatorsFromJsonAsync();
         } else {
           defLogger.d(
-              '✅ Loaded ${_cachedSubIndicatorBuilders!.length} sub indicators from JSON (bit theme)');
+            '✅ Loaded ${_cachedSubIndicatorBuilders!.length} sub indicators from JSON (bit theme)',
+          );
         }
       } catch (e) {
         defLogger.e('❌ Failed to load sub indicators from JSON: $e');
@@ -737,7 +744,8 @@ class BitFlexiKlineConfiguration
     if (_cachedSubIndicatorBuilders == null) {
       _cachedSubIndicatorBuilders = getDefaultSubIndicators();
       defLogger.d(
-          '✅ Using ${_cachedSubIndicatorBuilders!.length} default sub indicators (bit theme)');
+        '✅ Using ${_cachedSubIndicatorBuilders!.length} default sub indicators (bit theme)',
+      );
     }
 
     // 4. 合并代码默认配置中缓存缺失的指标（确保新增指标始终可用）
@@ -747,8 +755,9 @@ class BitFlexiKlineConfiguration
     }
 
     // 合并super指标并返回
-    final result =
-        Map<IIndicatorKey, IndicatorBuilder>.from(_cachedSubIndicatorBuilders!);
+    final result = Map<IIndicatorKey, IndicatorBuilder>.from(
+      _cachedSubIndicatorBuilders!,
+    );
     final superBuilders = <IIndicatorKey, IndicatorBuilder>{};
     result.addAll(superBuilders);
     return result;
@@ -770,8 +779,9 @@ class BitFlexiKlineConfiguration
   // 同步从JSON加载副指标配置（用于初始化）
   Map<IIndicatorKey, IndicatorBuilder>? _loadSubIndicatorsFromJsonSync() {
     // Flutter中无法真正同步加载assets，这里返回null
-    defLogger
-        .w('⚠️ Sync JSON loading not available for bit theme, will load async');
+    defLogger.w(
+      '⚠️ Sync JSON loading not available for bit theme, will load async',
+    );
     return null;
   }
 
@@ -782,20 +792,24 @@ class BitFlexiKlineConfiguration
       if (jsonConfig != null && jsonConfig['subIndicators'] != null) {
         final subIndicators =
             jsonConfig['subIndicators'] as Map<String, dynamic>;
-        _cachedSubIndicatorBuilders =
-            _buildSubIndicatorsFromConfig(subIndicators);
+        _cachedSubIndicatorBuilders = _buildSubIndicatorsFromConfig(
+          subIndicators,
+        );
 
         // ✅ 关键修复：保存完整的配置参数到缓存
         await setConfig('subIndicatorBuilders', subIndicators);
 
         defLogger.d(
-            '✅ Async loaded ${_cachedSubIndicatorBuilders!.length} sub indicators from JSON (bit theme)');
+          '✅ Async loaded ${_cachedSubIndicatorBuilders!.length} sub indicators from JSON (bit theme)',
+        );
       } else {
         defLogger.w('⚠️ No subIndicators found in JSON config (bit theme)');
       }
     } catch (e, stack) {
-      defLogger.e('❌ Error loading sub indicators from JSON (bit theme): $e',
-          stackTrace: stack);
+      defLogger.e(
+        '❌ Error loading sub indicators from JSON (bit theme): $e',
+        stackTrace: stack,
+      );
     }
   }
 
@@ -822,7 +836,8 @@ class BitFlexiKlineConfiguration
           return json;
         } else {
           defLogger.w(
-              'getConfig: expected Map<String, dynamic> but got ${json.runtimeType} for key $key');
+            'getConfig: expected Map<String, dynamic> but got ${json.runtimeType} for key $key',
+          );
         }
       }
     } catch (err, stack) {
@@ -855,15 +870,18 @@ class BitFlexiKlineConfiguration
 
   // 从配置构建主指标
   Map<IIndicatorKey, IndicatorBuilder> _buildMainIndicatorsFromConfig(
-      Map<String, dynamic> config) {
+    Map<String, dynamic> config,
+  ) {
     final Map<IIndicatorKey, IndicatorBuilder> builders = {};
     final theme = ref.read(bitFlexiKlineThemeProvider);
 
     // 解析配置并创建对应的指标构建器
     config.forEach((key, value) {
       if (value is Map<String, dynamic>) {
-        builders[ComputedIndicatorKey(key)] =
-            _createIndicatorBuilderFromConfig(value, theme);
+        builders[ComputedIndicatorKey(key)] = _createIndicatorBuilderFromConfig(
+          value,
+          theme,
+        );
       }
     });
 
@@ -872,15 +890,18 @@ class BitFlexiKlineConfiguration
 
   // 从配置构建副指标
   Map<IIndicatorKey, IndicatorBuilder> _buildSubIndicatorsFromConfig(
-      Map<String, dynamic> config) {
+    Map<String, dynamic> config,
+  ) {
     final Map<IIndicatorKey, IndicatorBuilder> builders = {};
     final theme = ref.read(bitFlexiKlineThemeProvider);
 
     // 解析配置并创建对应的指标构建器
     config.forEach((key, value) {
       if (value is Map<String, dynamic>) {
-        builders[ComputedIndicatorKey(key)] =
-            _createIndicatorBuilderFromConfig(value, theme);
+        builders[ComputedIndicatorKey(key)] = _createIndicatorBuilderFromConfig(
+          value,
+          theme,
+        );
       }
     });
 
@@ -936,7 +957,7 @@ class BitFlexiKlineConfiguration
 
       // 平行通道
       const FlexiDrawType('parallelChannel', 3): (overlay, config) =>
-          ParalleChannelDrawObject(overlay, config),
+          ParallelChannelDrawObject(overlay, config),
 
       // 矩形
       const FlexiDrawType('rectangle', 2): (overlay, config) =>
@@ -958,7 +979,8 @@ class BitFlexiKlineConfiguration
 
   // 便民方法：设置主指标配置
   Future<bool> setMainIndicatorConfig(
-      Map<String, Map<String, dynamic>> config) {
+    Map<String, Map<String, dynamic>> config,
+  ) {
     return setConfig('mainIndicatorBuilders', config);
   }
 
@@ -1031,7 +1053,8 @@ extension BitFlexiKlineConfigurationParse on BitFlexiKlineConfiguration {
         return MainPaintObjectIndicator.fromJson(config);
       } catch (e) {
         defLogger.e(
-            'Failed to parse MainPaintObjectIndicator from JSON (bit theme): $e');
+          'Failed to parse MainPaintObjectIndicator from JSON (bit theme): $e',
+        );
       }
     }
     return null;
@@ -1059,165 +1082,187 @@ extension BitFlexiKlineConfigurationParse on BitFlexiKlineConfiguration {
 
   // 根据配置创建指标构建器
   IndicatorBuilder _createIndicatorBuilderFromConfig(
-      Map<String, dynamic> config, BaseBitFlexiKlineTheme theme) {
+    Map<String, dynamic> config,
+    BaseBitFlexiKlineTheme theme,
+  ) {
     final type = config['type'] as String?;
 
     switch (type) {
       // ✅ 已优化的指标类型
       case 'volMa':
         return (setting) => VolMaIndicator(
-              height: _indicatorHeight(setting, config, 100.r),
-              calcParam:
-                  _parseVolMaParam(_indicatorCalcParam(setting, config)) ??
-                      const VolMaParam(lines: []),
-              tipsPadding: theme.tipsPadding,
-            );
+          height: _indicatorHeight(setting, config, 100.r),
+          calcParam:
+              _parseVolMaParam(_indicatorCalcParam(setting, config)) ??
+              const VolMaParam(lines: []),
+          tipsPadding: theme.tipsPadding,
+        );
 
       case 'volume':
         return (setting) => VolumeIndicator(
-              height: _indicatorHeight(setting, config, 100.r),
-              calcParam:
-                  _parseVolumeParam(_indicatorCalcParam(setting, config)) ??
-                      const VolumeParam(),
-              tipsPadding: theme.tipsPadding,
-              tickCount: _indicatorTickCount(setting, config, 5),
-            );
+          height: _indicatorHeight(setting, config, 100.r),
+          calcParam:
+              _parseVolumeParam(_indicatorCalcParam(setting, config)) ??
+              const VolumeParam(),
+          tipsPadding: theme.tipsPadding,
+          tickCount: _indicatorTickCount(setting, config, 5),
+        );
 
       // 📈 主指标类型
       case 'ma':
         return (setting) => MAIndicator(
-              height: _indicatorHeight(setting, config, 300.r),
-              padding: theme.mainIndicatorPadding,
-              calcParam: _parseMaParam(_indicatorCalcParam(setting, config)) ??
-                  const MaParam(),
-              tipsPadding: theme.tipsPadding,
-            );
+          height: _indicatorHeight(setting, config, 300.r),
+          padding: theme.mainIndicatorPadding,
+          calcParam:
+              _parseMaParam(_indicatorCalcParam(setting, config)) ??
+              const MaParam(),
+          tipsPadding: theme.tipsPadding,
+        );
 
       case 'boll':
         return (setting) => BOLLIndicator(
-              height: _indicatorHeight(setting, config, 300.r),
-              padding: theme.mainIndicatorPadding,
-              calcParam:
-                  _parseBOLLParam(_indicatorCalcParam(setting, config)) ??
-                      const BOLLParam(),
-              tipsPadding: theme.tipsPadding,
-            );
+          height: _indicatorHeight(setting, config, 300.r),
+          padding: theme.mainIndicatorPadding,
+          calcParam:
+              _parseBOLLParam(_indicatorCalcParam(setting, config)) ??
+              const BOLLParam(),
+          tipsPadding: theme.tipsPadding,
+        );
 
       case 'ema':
         return (setting) => EMAIndicator(
-              height: _indicatorHeight(setting, config, 300.r),
-              padding: theme.mainIndicatorPadding,
-              calcParam: _parseEMAParam(_indicatorCalcParam(setting, config)) ??
-                  const EmaParam(),
-              tipsPadding: theme.tipsPadding,
-            );
+          height: _indicatorHeight(setting, config, 300.r),
+          padding: theme.mainIndicatorPadding,
+          calcParam:
+              _parseEMAParam(_indicatorCalcParam(setting, config)) ??
+              const EmaParam(),
+          tipsPadding: theme.tipsPadding,
+        );
 
       case 'sar':
         return (setting) => SARIndicator(
-              height: _indicatorHeight(setting, config, 300.r),
-              padding: theme.mainIndicatorPadding,
-              calcParam: _parseSARParam(_indicatorCalcParam(setting, config)) ??
-                  const SARParam(),
-              tipsPadding: theme.tipsPadding,
-              tickCount: _indicatorTickCount(setting, config, 5),
-            );
+          height: _indicatorHeight(setting, config, 300.r),
+          padding: theme.mainIndicatorPadding,
+          calcParam:
+              _parseSARParam(_indicatorCalcParam(setting, config)) ??
+              const SARParam(),
+          tipsPadding: theme.tipsPadding,
+          tickCount: _indicatorTickCount(setting, config, 5),
+        );
 
       case 'avl':
         return (setting) => AVLIndicator(
-              height: _indicatorHeight(setting, config, 300.r),
-              padding: theme.mainIndicatorPadding,
-              calcParam: _parseAVLParam(_indicatorCalcParam(setting, config)) ??
-                  const AVLParam(),
-              tipsPadding: theme.tipsPadding,
-              tickCount: _indicatorTickCount(setting, config, 5),
-            );
+          height: _indicatorHeight(setting, config, 300.r),
+          padding: theme.mainIndicatorPadding,
+          calcParam:
+              _parseAVLParam(_indicatorCalcParam(setting, config)) ??
+              const AVLParam(),
+          tipsPadding: theme.tipsPadding,
+          tickCount: _indicatorTickCount(setting, config, 5),
+        );
 
       // 📊 副指标类型
       case 'rsi':
         return (setting) => RSIIndicator(
-              height: _indicatorHeight(setting, config, 100.r),
-              calcParam: _rsiParamOrDefault(
-                _parseRSIParam(_indicatorCalcParam(setting, config)),
-              ),
-              tipsPadding: theme.tipsPadding,
-              tickCount: _indicatorTickCount(setting, config, 5),
-            );
+          height: _indicatorHeight(setting, config, 100.r),
+          calcParam: _rsiParamOrDefault(
+            _parseRSIParam(_indicatorCalcParam(setting, config)),
+          ),
+          tipsPadding: theme.tipsPadding,
+          tickCount: _indicatorTickCount(setting, config, 5),
+        );
 
       case 'kdj':
         return (setting) => KDJIndicator(
-              height: _indicatorHeight(setting, config, 100.r),
-              calcParam: _parseKDJParam(_indicatorCalcParam(setting, config)) ??
-                  const KDJParam(),
-              tipsPadding: theme.tipsPadding,
-              tickCount: _indicatorTickCount(setting, config, 5),
-            );
+          height: _indicatorHeight(setting, config, 100.r),
+          calcParam:
+              _parseKDJParam(_indicatorCalcParam(setting, config)) ??
+              const KDJParam(),
+          tipsPadding: theme.tipsPadding,
+          tickCount: _indicatorTickCount(setting, config, 5),
+        );
 
       case 'cci':
         return (setting) => CCIIndicator(
-              height: _indicatorHeight(setting, config, 100.r),
-              calcParam: _parseCCIParam(_indicatorCalcParam(setting, config)) ??
-                  const CCIParam(
-                    lines: [
-                      CCILineConfig(
-                        id: 'cci14',
-                        enabled: true,
-                        period: 14,
-                        color: Color(0xFF00BCD4),
-                        width: 1.0,
-                      ),
-                    ],
+          height: _indicatorHeight(setting, config, 100.r),
+          calcParam:
+              _parseCCIParam(_indicatorCalcParam(setting, config)) ??
+              const CCIParam(
+                lines: [
+                  CCILineConfig(
+                    id: 'cci14',
+                    enabled: true,
+                    period: 14,
+                    color: Color(0xFF00BCD4),
+                    width: 1.0,
                   ),
-              tipsPadding: theme.tipsPadding,
-              tickCount: _indicatorTickCount(setting, config, 5),
-            );
+                ],
+              ),
+          tipsPadding: theme.tipsPadding,
+          tickCount: _indicatorTickCount(setting, config, 5),
+        );
 
       case 'obv':
         return (setting) => OBVIndicator(
-              height: _indicatorHeight(setting, config, 100.r),
-              calcParam: _parseOBVParam(_indicatorCalcParam(setting, config)) ??
-                  const OBVParam(),
-              tipsPadding: theme.tipsPadding,
-              tickCount: _indicatorTickCount(setting, config, 5),
-            );
+          height: _indicatorHeight(setting, config, 100.r),
+          calcParam:
+              _parseOBVParam(_indicatorCalcParam(setting, config)) ??
+              const OBVParam(),
+          tipsPadding: theme.tipsPadding,
+          tickCount: _indicatorTickCount(setting, config, 5),
+        );
 
       case 'macd':
         return (setting) => MACDIndicator(
-              height: _indicatorHeight(setting, config, 120.r),
-              calcParam:
-                  _parseMACDParam(_indicatorCalcParam(setting, config)) ??
-                      const MACDParam(s: 12, l: 26, m: 9),
-              difTips: _parseTipsConfig(config['difTips']) ??
-                  TipsConfig(
-                    label: 'DIF: ',
-                    style: TextStyle(
-                        color: Colors.blue, fontSize: 12.sp, height: 1.2),
-                  ),
-              deaTips: _parseTipsConfig(config['deaTips']) ??
-                  TipsConfig(
-                    label: 'DEA: ',
-                    style: TextStyle(
-                        color: Colors.red, fontSize: 12.sp, height: 1.2),
-                  ),
-              macdTips: _parseTipsConfig(config['macdTips']) ??
-                  TipsConfig(
-                    label: 'MACD: ',
-                    style: TextStyle(
-                        color: Colors.green, fontSize: 12.sp, height: 1.2),
-                  ),
-              tipsPadding: theme.tipsPadding,
-              tickCount: _indicatorTickCount(setting, config, 5),
-            );
+          height: _indicatorHeight(setting, config, 120.r),
+          calcParam:
+              _parseMACDParam(_indicatorCalcParam(setting, config)) ??
+              const MACDParam(s: 12, l: 26, m: 9),
+          difTips:
+              _parseTipsConfig(config['difTips']) ??
+              TipsConfig(
+                label: 'DIF: ',
+                style: TextStyle(
+                  color: Colors.blue,
+                  fontSize: 12.sp,
+                  height: 1.2,
+                ),
+              ),
+          deaTips:
+              _parseTipsConfig(config['deaTips']) ??
+              TipsConfig(
+                label: 'DEA: ',
+                style: TextStyle(
+                  color: Colors.red,
+                  fontSize: 12.sp,
+                  height: 1.2,
+                ),
+              ),
+          macdTips:
+              _parseTipsConfig(config['macdTips']) ??
+              TipsConfig(
+                label: 'MACD: ',
+                style: TextStyle(
+                  color: Colors.green,
+                  fontSize: 12.sp,
+                  height: 1.2,
+                ),
+              ),
+          tipsPadding: theme.tipsPadding,
+          tickCount: _indicatorTickCount(setting, config, 5),
+        );
 
       default:
         // 对于不支持的指标类型，记录日志并返回一个默认的Volume指标
         defLogger.w(
-            'Unsupported indicator type: $type, fallback to volume indicator (bit theme)');
+          'Unsupported indicator type: $type, fallback to volume indicator (bit theme)',
+        );
         return (setting) => VolumeIndicator(
-              height: 100.r,
-              calcParam: const VolumeParam(),
-              tipsPadding: theme.tipsPadding,
-              tickCount: 5,
-            );
+          height: 100.r,
+          calcParam: const VolumeParam(),
+          tipsPadding: theme.tipsPadding,
+          tickCount: 5,
+        );
     }
   }
 
@@ -1287,7 +1332,10 @@ extension BitFlexiKlineConfigurationParse on BitFlexiKlineConfiguration {
   // 解析 VolumeParam
   VolumeParam? _parseVolumeParam(dynamic config) {
     return _parseParam(
-        config, VolumeParam.fromJson, VolumeParam.fromJsonConfig);
+      config,
+      VolumeParam.fromJson,
+      VolumeParam.fromJsonConfig,
+    );
   }
 
   // 解析 MaParam
@@ -1415,103 +1463,123 @@ extension BitFlexiKlineConfigurationDefault on BitFlexiKlineConfiguration {
     return {
       // MA 移动平均线 - 主图指标
       const ComputedIndicatorKey('ma'): (json) => MAIndicator(
-            height: _indicatorHeight(
-                json, const <String, dynamic>{}, theme.mainIndicatorHeight),
-            padding: theme.mainIndicatorPadding,
-            calcParam: _parseMaParam(json['calcParam'] ?? json['config']) ??
-                const MaParam(
-                  lines: [
-                    MALineConfig(
-                      id: 'ma5',
-                      enabled: true,
-                      period: 5,
-                      color: Color(0xFF2196F3), // 蓝色
-                      width: 1.0,
-                    ),
-                    MALineConfig(
-                      id: 'ma10',
-                      enabled: true,
-                      period: 10,
-                      color: Color(0xFFF44336), // 红色
-                      width: 1.0,
-                    ),
-                    MALineConfig(
-                      id: 'ma20',
-                      enabled: true,
-                      period: 20,
-                      color: Color(0xFF4CAF50), // 绿色
-                      width: 1.0,
-                    ),
-                  ],
+        height: _indicatorHeight(
+          json,
+          const <String, dynamic>{},
+          theme.mainIndicatorHeight,
+        ),
+        padding: theme.mainIndicatorPadding,
+        calcParam:
+            _parseMaParam(json['calcParam'] ?? json['config']) ??
+            const MaParam(
+              lines: [
+                MALineConfig(
+                  id: 'ma5',
+                  enabled: true,
+                  period: 5,
+                  color: Color(0xFF2196F3), // 蓝色
+                  width: 1.0,
                 ),
-            tipsPadding: theme.tipsPadding,
-          ),
+                MALineConfig(
+                  id: 'ma10',
+                  enabled: true,
+                  period: 10,
+                  color: Color(0xFFF44336), // 红色
+                  width: 1.0,
+                ),
+                MALineConfig(
+                  id: 'ma20',
+                  enabled: true,
+                  period: 20,
+                  color: Color(0xFF4CAF50), // 绿色
+                  width: 1.0,
+                ),
+              ],
+            ),
+        tipsPadding: theme.tipsPadding,
+      ),
 
       // BOLL 布林带 - 主图指标
       const ComputedIndicatorKey('boll'): (json) => BOLLIndicator(
-            height: _indicatorHeight(
-                json, const <String, dynamic>{}, theme.mainIndicatorHeight),
-            padding: theme.mainIndicatorPadding,
-            calcParam: _parseBOLLParam(json['calcParam'] ?? json['config']) ??
-                const BOLLParam(), // 使用默认参数
-            tipsPadding: theme.tipsPadding,
-          ),
+        height: _indicatorHeight(
+          json,
+          const <String, dynamic>{},
+          theme.mainIndicatorHeight,
+        ),
+        padding: theme.mainIndicatorPadding,
+        calcParam:
+            _parseBOLLParam(json['calcParam'] ?? json['config']) ??
+            const BOLLParam(), // 使用默认参数
+        tipsPadding: theme.tipsPadding,
+      ),
 
       // EMA 指数移动平均线 - 主图指标
       const ComputedIndicatorKey('ema'): (json) => EMAIndicator(
-            height: _indicatorHeight(
-                json, const <String, dynamic>{}, theme.mainIndicatorHeight),
-            padding: theme.mainIndicatorPadding,
-            calcParam: _parseEMAParam(json['calcParam'] ?? json['config']) ??
-                const EmaParam(
-                  lines: [
-                    EMALineConfig(
-                      id: 'ema7',
-                      enabled: true,
-                      period: 7,
-                      color: Color(0xFF00BCD4), // 青色
-                      width: 1.0,
-                    ),
-                    EMALineConfig(
-                      id: 'ema25',
-                      enabled: true,
-                      period: 25,
-                      color: Color(0xFFE91E63), // 粉色
-                      width: 1.0,
-                    ),
-                    EMALineConfig(
-                      id: 'ema99',
-                      enabled: true,
-                      period: 99,
-                      color: Color(0xFFE91E63), // 粉色
-                      width: 1.0,
-                    ),
-                  ],
+        height: _indicatorHeight(
+          json,
+          const <String, dynamic>{},
+          theme.mainIndicatorHeight,
+        ),
+        padding: theme.mainIndicatorPadding,
+        calcParam:
+            _parseEMAParam(json['calcParam'] ?? json['config']) ??
+            const EmaParam(
+              lines: [
+                EMALineConfig(
+                  id: 'ema7',
+                  enabled: true,
+                  period: 7,
+                  color: Color(0xFF00BCD4), // 青色
+                  width: 1.0,
                 ),
-            tipsPadding: theme.tipsPadding,
-          ),
+                EMALineConfig(
+                  id: 'ema25',
+                  enabled: true,
+                  period: 25,
+                  color: Color(0xFFE91E63), // 粉色
+                  width: 1.0,
+                ),
+                EMALineConfig(
+                  id: 'ema99',
+                  enabled: true,
+                  period: 99,
+                  color: Color(0xFFE91E63), // 粉色
+                  width: 1.0,
+                ),
+              ],
+            ),
+        tipsPadding: theme.tipsPadding,
+      ),
 
       // SAR 抛物线指标 - 主图指标
       const ComputedIndicatorKey('sar'): (json) => SARIndicator(
-            height: _indicatorHeight(
-                json, const <String, dynamic>{}, theme.mainIndicatorHeight),
-            padding: theme.mainIndicatorPadding,
-            calcParam: _parseSARParam(json['calcParam'] ?? json['config']) ??
-                const SARParam(), // 使用默认参数
-            tipsPadding: theme.tipsPadding,
-            tickCount: _indicatorTickCount(json, const <String, dynamic>{}, 5),
-          ),
+        height: _indicatorHeight(
+          json,
+          const <String, dynamic>{},
+          theme.mainIndicatorHeight,
+        ),
+        padding: theme.mainIndicatorPadding,
+        calcParam:
+            _parseSARParam(json['calcParam'] ?? json['config']) ??
+            const SARParam(), // 使用默认参数
+        tipsPadding: theme.tipsPadding,
+        tickCount: _indicatorTickCount(json, const <String, dynamic>{}, 5),
+      ),
 
       // AVL 威廉分形指标 - 主图指标
       const ComputedIndicatorKey('avl'): (json) => AVLIndicator(
-            height: _indicatorHeight(
-                json, const <String, dynamic>{}, theme.mainIndicatorHeight),
-            padding: theme.mainIndicatorPadding,
-            calcParam: _parseAVLParam(json['calcParam'] ?? json['config']) ??
-                const AVLParam(), // 使用默认参数
-            tipsPadding: theme.tipsPadding,
-            tickCount: _indicatorTickCount(json, const <String, dynamic>{}, 5),
-          ),
+        height: _indicatorHeight(
+          json,
+          const <String, dynamic>{},
+          theme.mainIndicatorHeight,
+        ),
+        padding: theme.mainIndicatorPadding,
+        calcParam:
+            _parseAVLParam(json['calcParam'] ?? json['config']) ??
+            const AVLParam(), // 使用默认参数
+        tipsPadding: theme.tipsPadding,
+        tickCount: _indicatorTickCount(json, const <String, dynamic>{}, 5),
+      ),
 
       tradeMarkIndicatorKey: (json) => _parseTradeMarkIndicator(json),
     };
@@ -1521,136 +1589,151 @@ extension BitFlexiKlineConfigurationDefault on BitFlexiKlineConfiguration {
     return {
       // VOL_MA 成交量移动平均线 - 副图指标
       const ComputedIndicatorKey('volMa'): (json) => VolMaIndicator(
-            height: _indicatorHeight(
-                json, const <String, dynamic>{}, theme.subIndicatorHeight),
-            calcParam: _parseVolMaParam(json['calcParam'] ?? json['config']) ??
-                const VolMaParam(
-                  lines: [
-                    VolMALineConfig(
-                      id: 'volMa5',
-                      enabled: true,
-                      period: 5,
-                      color: Color(0xFF2196F3), // 蓝色
-                      width: 1.0,
-                      opacity: 0.8,
-                    ),
-                    VolMALineConfig(
-                      id: 'volMa10',
-                      enabled: true,
-                      period: 10,
-                      color: Color(0xFFF44336), // 红色
-                      width: 1.0,
-                      opacity: 0.8,
-                    ),
-                  ],
+        height: _indicatorHeight(
+          json,
+          const <String, dynamic>{},
+          theme.subIndicatorHeight,
+        ),
+        calcParam:
+            _parseVolMaParam(json['calcParam'] ?? json['config']) ??
+            const VolMaParam(
+              lines: [
+                VolMALineConfig(
+                  id: 'volMa5',
+                  enabled: true,
+                  period: 5,
+                  color: Color(0xFF2196F3), // 蓝色
+                  width: 1.0,
+                  opacity: 0.8,
                 ),
-            tipsPadding: theme.tipsPadding,
-          ),
+                VolMALineConfig(
+                  id: 'volMa10',
+                  enabled: true,
+                  period: 10,
+                  color: Color(0xFFF44336), // 红色
+                  width: 1.0,
+                  opacity: 0.8,
+                ),
+              ],
+            ),
+        tipsPadding: theme.tipsPadding,
+      ),
 
       // VOLUME 成交量 - 副图指标
       const ComputedIndicatorKey('volume'): (json) => VolumeIndicator(
-            height: _indicatorHeight(
-                json, const <String, dynamic>{}, theme.subIndicatorHeight),
-            calcParam: _parseVolumeParam(json['calcParam'] ?? json['config']) ??
-                const VolumeParam(), // 使用默认参数
-            tipsPadding: theme.tipsPadding,
-            tickCount: _indicatorTickCount(json, const <String, dynamic>{}, 5),
-          ),
+        height: _indicatorHeight(
+          json,
+          const <String, dynamic>{},
+          theme.subIndicatorHeight,
+        ),
+        calcParam:
+            _parseVolumeParam(json['calcParam'] ?? json['config']) ??
+            const VolumeParam(), // 使用默认参数
+        tipsPadding: theme.tipsPadding,
+        tickCount: _indicatorTickCount(json, const <String, dynamic>{}, 5),
+      ),
 
       // RSI 相对强弱指标 - 副图指标
       const ComputedIndicatorKey('rsi'): (json) => RSIIndicator(
-            height: _indicatorHeight(
-                json, const <String, dynamic>{}, theme.subIndicatorHeight),
-            calcParam: _rsiParamOrDefault(
-              _parseRSIParam(json['calcParam'] ?? json['config']),
-            ),
-            tipsPadding: theme.tipsPadding,
-            tickCount: _indicatorTickCount(json, const <String, dynamic>{}, 5),
-          ),
+        height: _indicatorHeight(
+          json,
+          const <String, dynamic>{},
+          theme.subIndicatorHeight,
+        ),
+        calcParam: _rsiParamOrDefault(
+          _parseRSIParam(json['calcParam'] ?? json['config']),
+        ),
+        tipsPadding: theme.tipsPadding,
+        tickCount: _indicatorTickCount(json, const <String, dynamic>{}, 5),
+      ),
 
       // KDJ 随机指标 - 副图指标
       const ComputedIndicatorKey('kdj'): (json) => KDJIndicator(
-            height: _indicatorHeight(
-                json, const <String, dynamic>{}, theme.subIndicatorHeight),
-            calcParam: _parseKDJParam(json['calcParam'] ?? json['config']) ??
-                const KDJParam(),
-            tipsPadding: theme.tipsPadding,
-            tickCount: _indicatorTickCount(json, const <String, dynamic>{}, 5),
-          ),
+        height: _indicatorHeight(
+          json,
+          const <String, dynamic>{},
+          theme.subIndicatorHeight,
+        ),
+        calcParam:
+            _parseKDJParam(json['calcParam'] ?? json['config']) ??
+            const KDJParam(),
+        tipsPadding: theme.tipsPadding,
+        tickCount: _indicatorTickCount(json, const <String, dynamic>{}, 5),
+      ),
 
       // CCI 顺势指标 - 副图指标
       const ComputedIndicatorKey('cci'): (json) => CCIIndicator(
-            height: _indicatorHeight(
-                json, const <String, dynamic>{}, theme.subIndicatorHeight),
-            calcParam: _parseCCIParam(json['calcParam'] ?? json['config']) ??
-                const CCIParam(
-                  lines: [
-                    CCILineConfig(
-                      id: 'cci14',
-                      enabled: true,
-                      period: 14,
-                      color: Color(0xFF00BCD4),
-                      width: 1.0,
-                    ),
-                  ],
+        height: _indicatorHeight(
+          json,
+          const <String, dynamic>{},
+          theme.subIndicatorHeight,
+        ),
+        calcParam:
+            _parseCCIParam(json['calcParam'] ?? json['config']) ??
+            const CCIParam(
+              lines: [
+                CCILineConfig(
+                  id: 'cci14',
+                  enabled: true,
+                  period: 14,
+                  color: Color(0xFF00BCD4),
+                  width: 1.0,
                 ),
-            tipsPadding: theme.tipsPadding,
-            tickCount: _indicatorTickCount(json, const <String, dynamic>{}, 5),
-          ),
+              ],
+            ),
+        tipsPadding: theme.tipsPadding,
+        tickCount: _indicatorTickCount(json, const <String, dynamic>{}, 5),
+      ),
 
       // MACD 指标 - 副图指标
       const ComputedIndicatorKey('macd'): (json) => MACDIndicator(
-            height: _indicatorHeight(json, const <String, dynamic>{},
-                theme.subIndicatorHeight * 1.2),
-            calcParam: _parseMACDParam(json['calcParam'] ?? json['config']) ??
-                const MACDParam(
-                  s: 12, // 短期周期
-                  l: 26, // 长期周期
-                  m: 9, // 信号周期
-                ),
-            difTips: const TipsConfig(
-              label: 'DIF: ',
-              style: TextStyle(
-                color: Color(0xFF2196F3),
-                fontSize: 12,
-                height: 1.2,
-              ),
+        height: _indicatorHeight(
+          json,
+          const <String, dynamic>{},
+          theme.subIndicatorHeight * 1.2,
+        ),
+        calcParam:
+            _parseMACDParam(json['calcParam'] ?? json['config']) ??
+            const MACDParam(
+              s: 12, // 短期周期
+              l: 26, // 长期周期
+              m: 9, // 信号周期
             ),
-            deaTips: const TipsConfig(
-              label: 'DEA: ',
-              style: TextStyle(
-                color: Color(0xFFF44336),
-                fontSize: 12,
-                height: 1.2,
-              ),
-            ),
-            macdTips: const TipsConfig(
-              label: 'MACD: ',
-              style: TextStyle(
-                color: Color(0xFF4CAF50),
-                fontSize: 12,
-                height: 1.2,
-              ),
-            ),
-            tipsPadding: theme.tipsPadding,
-            tickCount: _indicatorTickCount(json, const <String, dynamic>{}, 5),
-          ),
+        difTips: const TipsConfig(
+          label: 'DIF: ',
+          style: TextStyle(color: Color(0xFF2196F3), fontSize: 12, height: 1.2),
+        ),
+        deaTips: const TipsConfig(
+          label: 'DEA: ',
+          style: TextStyle(color: Color(0xFFF44336), fontSize: 12, height: 1.2),
+        ),
+        macdTips: const TipsConfig(
+          label: 'MACD: ',
+          style: TextStyle(color: Color(0xFF4CAF50), fontSize: 12, height: 1.2),
+        ),
+        tipsPadding: theme.tipsPadding,
+        tickCount: _indicatorTickCount(json, const <String, dynamic>{}, 5),
+      ),
 
       // OBV 能量潮指标 - 副图指标
       const ComputedIndicatorKey('obv'): (json) => OBVIndicator(
-            height: _indicatorHeight(
-                json, const <String, dynamic>{}, theme.subIndicatorHeight),
-            calcParam: _parseOBVParam(json['calcParam'] ?? json['config']) ??
-                const OBVParam(
-                  obvLine: OBVLineConfig(
-                    enabled: true,
-                    color: Color(0xFFFF9800),
-                    width: 1.0,
-                  ),
-                ),
-            tipsPadding: theme.tipsPadding,
-            tickCount: _indicatorTickCount(json, const <String, dynamic>{}, 5),
-          ),
+        height: _indicatorHeight(
+          json,
+          const <String, dynamic>{},
+          theme.subIndicatorHeight,
+        ),
+        calcParam:
+            _parseOBVParam(json['calcParam'] ?? json['config']) ??
+            const OBVParam(
+              obvLine: OBVLineConfig(
+                enabled: true,
+                color: Color(0xFFFF9800),
+                width: 1.0,
+              ),
+            ),
+        tipsPadding: theme.tipsPadding,
+        tickCount: _indicatorTickCount(json, const <String, dynamic>{}, 5),
+      ),
     };
   }
 }

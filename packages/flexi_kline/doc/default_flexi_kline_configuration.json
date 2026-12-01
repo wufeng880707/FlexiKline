@@ -1,0 +1,310 @@
+{
+  "grid": {
+    "horizontal": {
+      "show": true,
+      "line": {
+        "type": "solid",
+        "dashes": [
+          2.0,
+          2.0
+        ],
+        "paint": {
+          "strokeWidth": 0.5,
+          "style": "stroke",
+          "blendMode": "srcOver",
+          "isAntiAlias": true
+        }
+      }
+    },
+    "vertical": {
+      "show": true,
+      "line": {
+        "type": "solid",
+        "dashes": [
+          2.0,
+          2.0
+        ],
+        "paint": {
+          "strokeWidth": 0.5,
+          "style": "stroke",
+          "blendMode": "srcOver",
+          "isAntiAlias": true
+        }
+      }
+    },
+    "isAllowDragIndicatorHeight": false,
+    "dragHitTestMinDistance": 10.0,
+    "dragLine": {
+      "type": "dashed",
+      "length": 20.0,
+      "dashes": [
+        3.0,
+        5.0
+      ],
+      "paint": {
+        "strokeWidth": 2.0,
+        "style": "stroke",
+        "blendMode": "srcOver",
+        "isAntiAlias": true
+      }
+    },
+    "dragLineOpacity": 0.1,
+    "draggingBgOpacity": 0.1,
+    "dragBgOpacity": 0.0,
+    "ticksText": {
+      "style": {
+        "color": null,
+        "fontSize": 10.0,
+        "fontFamily": null,
+        "fontStyle": "normal",
+        "height": 1.0,
+        "fontWeight": "w400",
+        "textBaseline": "ideographic",
+        "decoration": "none",
+        "decorationColor": null,
+        "decorationStyle": null
+      },
+      "textAlign": "end",
+      "padding": {
+        "horizontal": 2.0,
+        "vertical": 0.0
+      }
+    }
+  },
+  "setting": {
+    "opacity": 0.5,
+    "mainMinSize": {
+      "width": 120.0,
+      "height": 80.0
+    },
+    "subMinHeight": 30.0,
+    "minPaintBlankRate": 0.5,
+    "alwaysCalculateScreenOfCandlesIfEnough": false,
+    "candleMinWidth": 1.0,
+    "candleMaxWidth": 40.0,
+    "candleWidth": 7.0,
+    "candleFixedSpacing": 1.0,
+    "candleSpacingParts": 7,
+    "candleHollowBarBorderWidth": 1.0,
+    "candleLineWidth": 1.0,
+    "latestCandleInitOffset": 80.0,
+    "allowOverlayOutsideMainRect": true,
+    "showYAxisTick": true,
+    "autoStartLastPriceCountDownTimer": true,
+    "autoLoadMoreData": true,
+    "expandRatiosOfSameMinmax": [
+      0.1,
+      0.05
+    ],
+    "minZoomSpanRatio": 0.05,
+    "maxZoomSpanRatio": 20.0,
+    "reveal": {
+      "enabled": false,
+      "trigger": "controllerFirst",
+      "duration": 600,
+      "curve": "easeInOut"
+    }
+  },
+  "gesture": {
+    "enableLongPress": true,
+    "enableInertialPan": true,
+    "tolerance": {
+      "maxDuration": 3000,
+      "distanceFactor": 0.8,
+      "curvestr": "easeOutCubic",
+      "panSmoothFactor": 0.15,
+      "convergenceRatio": 0.85
+    },
+    "loadMoreWhenNoEnoughCandles": 60,
+    "enableScale": true,
+    "scalePosition": "auto",
+    "scaleSpeed": 10.0,
+    "supportKeyboardShortcuts": true,
+    "enableZoom": false,
+    "zoomStartMinDistance": 5,
+    "maxZoomPerGesture": 6.0,
+    "useCustomZoomRect": false,
+    "panClaimRatio": 2.0,
+    "dragClaimSlopFactor": 0.5,
+    "scaleClaimSlopFactor": 1.0,
+    "signalScaleFactor": 200.0,
+    "scaleSessionTimeout": 800000
+  },
+  "cross": {
+    "enable": true,
+    "crosshair": {
+      "type": "dashed",
+      "dashes": [
+        3.0,
+        3.0
+      ],
+      "paint": {
+        "strokeWidth": 0.5,
+        "style": "stroke",
+        "blendMode": "srcOver",
+        "isAntiAlias": true
+      }
+    },
+    "crosspoint": {
+      "radius": 2.0,
+      "width": 0.0,
+      "useThemeColor": true,
+      "borderWidth": 3.0,
+      "borderOpacity": 0.2
+    },
+    "ticksText": {
+      "style": {
+        "color": null,
+        "fontSize": 10.0,
+        "fontFamily": null,
+        "fontStyle": "normal",
+        "height": 1.2,
+        "fontWeight": "w400",
+        "textBaseline": "ideographic",
+        "decoration": "none",
+        "decorationColor": null,
+        "decorationStyle": null
+      },
+      "textAlign": "end",
+      "padding": {
+        "horizontal": 2.0,
+        "vertical": 2.0
+      },
+      "border": {
+        "color": "0x00000000",
+        "width": 0.0,
+        "style": "none"
+      },
+      "borderRadius": {
+        "topLeft": 2.0,
+        "topRight": 2.0,
+        "bottomLeft": 2.0,
+        "bottomRight": 2.0
+      }
+    },
+    "tooltipConfig": {
+      "show": true,
+      "margin": {
+        "left": 15.0,
+        "top": 10.0,
+        "right": 65.0,
+        "bottom": 0.0
+      },
+      "padding": {
+        "horizontal": 8.0,
+        "vertical": 8.0
+      },
+      "spacing": 8.0,
+      "alignment": "spaceBetween",
+      "hitTestMargin": 2.0,
+      "style": {
+        "color": null,
+        "fontSize": 10.0,
+        "fontFamily": null,
+        "fontStyle": "normal",
+        "height": 1.4,
+        "fontWeight": "w400",
+        "textBaseline": "ideographic",
+        "decoration": "none",
+        "decorationColor": null,
+        "decorationStyle": null
+      },
+      "borderRadius": {
+        "topLeft": 8.0,
+        "topRight": 8.0,
+        "bottomLeft": 8.0,
+        "bottomRight": 8.0
+      }
+    },
+    "spacing": 1.0,
+    "showLatestTipsInBlank": true,
+    "moveByCandleInBlank": false
+  },
+  "draw": {
+    "enable": false,
+    "allowSelectWhenExit": true,
+    "crosspoint": {
+      "radius": 2.0,
+      "width": 0.0,
+      "useThemeColor": true,
+      "borderOpacity": 1.0
+    },
+    "crosshair": {
+      "type": "dashed",
+      "dashes": [
+        5.0,
+        3.0
+      ],
+      "paint": {
+        "strokeWidth": 0.5,
+        "style": "stroke",
+        "blendMode": "srcOver",
+        "isAntiAlias": true
+      }
+    },
+    "drawLine": {
+      "type": "solid",
+      "dashes": [
+        5.0,
+        3.0
+      ],
+      "paint": {
+        "strokeWidth": 1.0,
+        "style": "stroke",
+        "blendMode": "srcOver",
+        "isAntiAlias": true
+      }
+    },
+    "drawPoint": {
+      "radius": 9.0,
+      "width": 0.0,
+      "color": "0xffffffff",
+      "useThemeColor": true,
+      "borderWidth": 1.0,
+      "borderOpacity": 1.0
+    },
+    "ticksText": {
+      "style": {
+        "color": "0xffffffff",
+        "fontSize": 10.0,
+        "fontFamily": null,
+        "fontStyle": "normal",
+        "height": 1.0,
+        "fontWeight": "w400",
+        "textBaseline": "ideographic",
+        "decoration": "none",
+        "decorationColor": null,
+        "decorationStyle": null
+      },
+      "textAlign": "start",
+      "padding": {
+        "horizontal": 2.0,
+        "vertical": 2.0
+      },
+      "borderRadius": {
+        "topLeft": 2.0,
+        "topRight": 2.0,
+        "bottomLeft": 2.0,
+        "bottomRight": 2.0
+      }
+    },
+    "spacing": 1.0,
+    "ticksGapBgOpacity": 0.1,
+    "hitTestMinDistance": 10.0,
+    "magnetMinDistance": 10.0
+  },
+  "mainIndicator": {
+    "padding": {
+      "horizontal": 0.0,
+      "vertical": 5.0
+    },
+    "size": {
+      "width": 0.0,
+      "height": 300.0
+    },
+    "height": 300.0,
+    "drawBelowTipsArea": false,
+    "children": []
+  },
+  "sub": []
+}

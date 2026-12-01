@@ -49,10 +49,7 @@ class _MyDemoPageState extends ConsumerState<MyKlineDemoPage> {
   CancelToken? cancelToken;
   bool isFullScreen = false;
 
-  final logger = LogPrintImpl(
-    debug: kDebugMode,
-    tag: 'Demo',
-  );
+  final logger = LogPrintImpl(debug: kDebugMode, tag: 'Demo');
 
   @override
   void initState() {
@@ -65,9 +62,9 @@ class _MyDemoPageState extends ConsumerState<MyKlineDemoPage> {
       logger: logger,
     );
 
-    final interval = configuration
-        .getTimeBarConfigs()
-        .firstWhere((e) => e.debugLabel == '15m');
+    final interval = configuration.getTimeBarConfigs().firstWhere(
+      (e) => e.debugLabel == '15m',
+    );
     final now = DateTime.now().millisecondsSinceEpoch;
     final before = now - (now % interval.milliseconds);
     final after = before - count * interval.milliseconds;
@@ -79,7 +76,7 @@ class _MyDemoPageState extends ConsumerState<MyKlineDemoPage> {
       to: before,
     );
 
-    controller.onCrossCustomTooltip = onCrossCustomTooltip;
+    controller.tooltipBuilder = onCrossCustomTooltip;
 
     controller.onLoadMoreCandles = loadMoreCandles;
 
@@ -152,9 +149,9 @@ class _MyDemoPageState extends ConsumerState<MyKlineDemoPage> {
   /// 更新最新的蜡烛数据到行情上.
   void emitLatestMarketCandle() {
     if (controller.klineData.latest != null) {
-      ref.read(marketCandleProvider.notifier).emit(
-            controller.klineData.latest!,
-          );
+      ref
+          .read(marketCandleProvider.notifier)
+          .emit(controller.klineData.latest!);
     }
   }
 
@@ -187,14 +184,8 @@ class _MyDemoPageState extends ConsumerState<MyKlineDemoPage> {
         title: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              'Apple Inc.',
-              style: theme.t1s18w700,
-            ),
-            Text(
-              req.symbol,
-              style: theme.t1s12w400,
-            ),
+            Text('Apple Inc.', style: theme.t1s18w700),
+            Text(req.symbol, style: theme.t1s12w400),
           ],
         ),
         centerTitle: true,
@@ -220,19 +211,15 @@ class _MyDemoPageState extends ConsumerState<MyKlineDemoPage> {
               subIndicators: configuration.subIndicators,
               mainBackgroundBuilder: (context, controller) =>
                   FlexiKlineMarkView(
-                margin: EdgeInsetsDirectional.only(bottom: 10.r, start: 10.r),
-              ),
-              drawToolbar: FlexiKlineDrawToolbar(
-                controller: controller,
-              ),
+                    margin: EdgeInsetsDirectional.only(
+                      bottom: 10.r,
+                      start: 10.r,
+                    ),
+                  ),
+              drawToolbar: FlexiKlineDrawToolbar(controller: controller),
             ),
-            FlexiKlineIndicatorBar(
-              controller: controller,
-            ),
-            Container(
-              height: 0.5.r,
-              color: theme.dividerLine,
-            ),
+            FlexiKlineIndicatorBar(controller: controller),
+            Container(height: 0.5.r, color: theme.dividerLine),
             // Container(
             //   height: 200.r,
             //   child: const CanvasDemo(),

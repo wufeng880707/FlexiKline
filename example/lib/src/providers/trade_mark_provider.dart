@@ -99,7 +99,7 @@ Map<int, CandleTradeMarks> groupTradeMarksByKlineData(
 
   final result = <int, CandleTradeMarks>{};
   for (final mark in marks) {
-    final indexValue = klineData.timestampToIndex(mark.timestamp);
+    final indexValue = klineData.timestampToFloatIndex(mark.timestamp);
     if (indexValue == null) continue;
 
     final index = indexValue.truncate();
