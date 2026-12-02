@@ -533,6 +533,73 @@ void _drawArenaTests() {
       return scene;
     }
 
+    testWidgets('预置中点可拖动首点并显示放大镜，绘画完成后才可平移图表', (tester) async {
+      final indicator = TestInteractiveIndicator(
+        key: const ExternalIndicatorKey('draw_before_first_point'),
+        hitRect: const Rect.fromLTWH(0, 260, 20, 20),
+      );
+      final scene = await _pumpChartInListView(
+        tester,
+        indicator: indicator,
+        enableDraw: true,
+      );
+      addTearDown(() => disposeChart(tester, scene.chart));
+      final chart = scene.chart;
+      chart.startDraw(testDrawLineType, isInitPointer: true);
+      expect(chart.drawState.object!.isInitial, isTrue);
+      final firstPoint = chart.drawState.pointerOffset!;
+      expect(firstPoint, chart.mainRect.center, reason: '新选工具先在图表中点预置起点');
+      final beforePan = chart.paintDxOffset;
+
+      final firstDrag = await tester.startGesture(
+        _toGlobal(tester, firstPoint),
+        kind: PointerDeviceKind.touch,
+      );
+      for (var i = 0; i < 8; i++) {
+        await firstDrag.moveBy(const Offset(0, _stepDy));
+        await tester.pump(_frame);
+      }
+      final movedFirstPoint = chart.drawState.pointerOffset!;
+      expect(movedFirstPoint.dy, lessThan(firstPoint.dy), reason: '首点应随手指移动');
+      expect(chart.paintDxOffset, beforePan, reason: '首点未确认时不能平移图表');
+      expect(scene.scroll.offset, 0, reason: '拖动首点不能滚动外层视图');
+      expect(chart.drawState.object!.isInitial, isTrue);
+      expect(chart.drawingPointerListenable.value, same(chart.drawState.pointer));
+      await firstDrag.up();
+      await tester.pump(_settle);
+      expect(chart.drawingPointerListenable.value, isNull);
+
+      await tester.tapAt(_toGlobal(tester, firstPoint));
+      await tester.pump(_settle);
+      expect(chart.drawState.object!.isInitial, isFalse);
+      expect(chart.drawState.isDrawing, isTrue);
+      expect(chart.drawState.object!.points.first!.offset, movedFirstPoint, reason: '点击确认拖动后的位置');
+
+      final drag = await tester.startGesture(_toGlobal(tester, movedFirstPoint), kind: PointerDeviceKind.touch);
+      for (var i = 0; i < 8; i++) {
+        await drag.moveBy(const Offset(0, _stepDy));
+        await tester.pump(_frame);
+      }
+      expect(chart.drawState.pointerOffset!.dy, lessThan(movedFirstPoint.dy));
+      expect(chart.drawingPointerListenable.value, same(chart.drawState.pointer), reason: '绘制点拖动期间展示放大镜');
+      await drag.up();
+      await tester.pump(_settle);
+      expect(chart.drawingPointerListenable.value, isNull, reason: '抬手后隐藏放大镜');
+      expect(chart.drawState.isDrawing, isTrue, reason: '拖动不自动确认第二点');
+      await tester.tapAt(_toGlobal(tester, movedFirstPoint));
+      await tester.pump(_settle);
+      expect(chart.drawState.isEditing, isTrue);
+
+      final pan = await tester.startGesture(_toGlobal(tester, const Offset(320, 60)), kind: PointerDeviceKind.touch);
+      for (var i = 0; i < 8; i++) {
+        await pan.moveBy(const Offset(5, 0));
+        await tester.pump(_frame);
+      }
+      expect(chart.paintDxOffset, isNot(beforePan), reason: '完成绘画后，空白区拖动才平移图表');
+      await pan.up();
+      await tester.pump(_settle);
+    });
+
     testWidgets('从线上垂直拖动 => 绘制对象被拖动, 外层不滚动', (tester) async {
       final scene = await arrange(tester);
       addTearDown(() => disposeChart(tester, scene.chart));

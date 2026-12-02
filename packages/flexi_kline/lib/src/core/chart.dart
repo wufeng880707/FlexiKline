@@ -34,6 +34,8 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
   @override
   void dispose() {
     cancelPaintObjectDrag();
+    _panRangeSettleTimer?.cancel();
+    _panRangeSettleTimer = null;
     super.dispose();
     logd('dispose chart');
     _repaintChart.dispose();
@@ -115,6 +117,9 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
   /// 平移过程中Y轴平滑插值因子
   /// 1.0 = 精确值(无平滑), 0.15 = 平滑过渡
   double _panSmoothFactor = 1.0;
+
+  /// 松手或惯性结束后，继续把可见价格区间平滑收敛到精确值。
+  Timer? _panRangeSettleTimer;
 
   /// 触发重绘蜡烛线.
   @override
@@ -321,6 +326,8 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
   /// 两者的分工判据是有没有结束事件, 不是量纲(见该方法注释)。
   void onChartMove(Offset delta, {double smoothFactor = 1.0}) {
     if (delta == Offset.zero) return;
+    _panRangeSettleTimer?.cancel();
+    _panRangeSettleTimer = null;
     _panSmoothFactor = smoothFactor;
 
     bool changed = _setPaintDxOffset(paintDxOffset + delta.dx);
@@ -358,11 +365,29 @@ mixin ChartBinding on KlineBindingBase, SettingBinding, StateBinding {
     return true;
   }
 
-  /// 平移结束(包括惯性平移完成后), 重置平滑因子并触发一次精确重绘
+  /// 平移结束(包括惯性平移完成后)，让价格区间逐帧收敛后再切到精确值。
   void onChartPanEnd() {
     logd('onChartPanEnd');
-    _panSmoothFactor = 1.0;
+    _panRangeSettleTimer?.cancel();
+    _panRangeSettleTimer = null;
+    // 动画最后一帧可能已把 factor 写成 1，但尚未真正绘制；以已绘制的
+    // minMax 偏差为准，避免 onCompleted 抢在最后一次 paint 之前直接清掉平滑区间。
+    final needsSettle = isMounted && mainPaintObject.smoothMinMaxPixelError > 0.5;
+    _panSmoothFactor = needsSettle ? math.min(gestureConfig.tolerance.panSmoothFactor, 0.2) : 1.0;
     markRepaintChart(range: true);
+    markRepaintDraw();
+    if (needsSettle) {
+      _panRangeSettleTimer = Timer.periodic(const Duration(milliseconds: 16), (timer) {
+        if (!isMounted || mainPaintObject.smoothMinMaxPixelError <= 0.5 || timer.tick >= 60) {
+          timer.cancel();
+          _panRangeSettleTimer = null;
+          _panSmoothFactor = 1.0;
+        }
+        // Chart 先更新 minMax，Draw 再按同一帧的新坐标重算辅助线。
+        markRepaintChart();
+        markRepaintDraw();
+      });
+    }
     dispatchInteractionEvent(FlexiKlineEventType.pan);
   }
 

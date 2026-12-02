@@ -50,6 +50,8 @@ enum TouchGestureOwner {
   /// 态下的纵向拖动与普通平移走同一条 [chartPan]，由 [ChartBinding.onChartMove] 按
   /// `isChartZooming` 决定是否消费 dy。
   static TouchGestureOwner? resolveLanded(FlexiKlineController controller, Offset position) {
+    // 绘画期间（包括中点预置的起始点尚未确认时）拖动当前点；
+    // 图表平移要等绘画完成后才由 chartPan 接管。
     if (controller.isDrawVisible && controller.drawState.isDrawing && controller.drawState.pointerOffset != null) {
       return drawDrawing;
     }

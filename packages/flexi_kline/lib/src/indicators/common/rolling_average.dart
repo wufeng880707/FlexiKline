@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../../data/kline_data.dart';
+import '../../model/export.dart';
 
 typedef CandleValueSelector = double Function(FlexiCandleModel candle);
 typedef RollingAverageWriter =

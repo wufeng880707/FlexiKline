@@ -476,7 +476,7 @@ typedef MagnifierDecorationShapeBuilder =
 /// 绘制放大镜预制件.
 ///
 /// 监听 [controller.drawingPointerListenable], 在绘制指针可见时展示.
-/// 该监听只在移动已完成 overlay 的绘制点时推送, 所以放大镜不会在绘制落点过程中出现.
+/// 触摸拖动未完成的绘制点或编辑已完成 overlay 的点时展示，抬手后隐藏.
 class FlexiMagnifier extends StatelessWidget {
   const FlexiMagnifier({
     super.key,

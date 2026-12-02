@@ -272,6 +272,19 @@ mixin PaintObjectGeometryStateMixin<T extends Indicator<IIndicatorKey>> on Indic
     }
   }
 
+  /// 当前平滑区间与精确区间在主图边界处的最大屏幕偏差。
+  /// 平移收尾以像素而非价格作为停止条件，避免高价交易对仍出现可见的最后一跳。
+  double get smoothMinMaxPixelError {
+    final target = _minMax;
+    final current = _smoothMinMax;
+    if (target == null || current == null || chartRect.height <= 0) return 0;
+    final divisor = current.diffDivisor;
+    if (divisor <= 0) return 0;
+    final minError = ((target.min - current.min) / divisor).abs();
+    final maxError = ((target.max - current.min) / divisor - 1).abs();
+    return math.max(minError, maxError) * chartRect.height;
+  }
+
   double? _dyFactor;
   @override
   double get dyFactor {

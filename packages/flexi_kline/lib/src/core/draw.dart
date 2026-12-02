@@ -166,12 +166,14 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
     // 如果是非退出状态, 则无需变更状态.
     if (!force && !drawState.isExited) return;
     _leaveDrawStateObject();
+    _drawingPointerNotifier.value = null;
     _drawState = const Prepared();
     _markRepaintDraw();
   }
 
   void exitDraw() {
     _leaveDrawStateObject();
+    _drawingPointerNotifier.value = null;
     _drawState = const Exited();
     _markRepaintDraw();
   }
@@ -182,6 +184,7 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
   void startDraw(IDrawType type, {bool? isInitPointer}) {
     // 与 cross 入口同口径用 isEmpty: canPaintChart 依赖 start/end, 布局前可能短暂为 false。
     if (!isDrawVisible || klineData.isEmpty) return;
+    _drawingPointerNotifier.value = null;
 
     if (drawState.object?.type == type) {
       // 再点同一个工具 = 收起。不收尾的话半成品会带着旧指针被丢弃。
@@ -215,7 +218,7 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
   }
 
   /// 更新当前指针坐标
-  void onDrawUpdate(Offset position) {
+  void onDrawUpdate(Offset position, {bool showMagnifier = false}) {
     if (!drawState.isDrawing) return;
     final object = drawState.object!;
     final pointer = object.pointer;
@@ -231,12 +234,20 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
       object.onUpdateDrawPoint(pointer, newOffset);
       _markRepaintDraw();
     }
+    // 触摸拖动未完成的绘制点时也展示放大镜；鼠标 hover 不展示。
+    if (showMagnifier) _drawingPointerNotifier.updateValue(pointer);
+  }
+
+  /// 绘制点拖动结束，隐藏放大镜；点的确认仍由下一次点击完成。
+  void onDrawDragEnd() {
+    if (drawState.isDrawing) _drawingPointerNotifier.value = null;
   }
 
   /// 确认动作.
   void onDrawConfirm(Offset position) {
     // 同 symbol 切换不会 exitDraw, 数据清空后再确认会换算出错位坐标。
     if (klineData.isEmpty) return;
+    _drawingPointerNotifier.value = null;
 
     final object = drawState.object;
     if (object == null) return;
@@ -278,8 +289,8 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
       assert(object.isCompleted, 'object must be completed here');
       final pointer = object.pointer;
       if (pointer == null) {
-        // 当前处于编辑状态, 但是pointer又没有被赋值, 此时点击事件为确认完成绘制.
-        updateDrawObjectPointsData(object);
+        // 仅取消选中，不曾移动绘制点。不能把可能属于上一帧的屏幕 offset
+        // 反算成 ts/value：惯性平移或价格轴平滑中这会改写锚点，导致线条跳动。
         _drawObjectManager.addDrawObject(object, replaceIfPresent: false);
         _storeDrawOverlays();
         _drawState = const Prepared();
@@ -384,9 +395,8 @@ mixin DrawBinding on KlineBindingBase, SettingBinding {
   }
 
   void onDrawSelect(DrawObject object) {
-    if (drawState.isEditing) {
-      updateDrawObjectPointsData(drawState.object!);
-    }
+    // 切换选中对象也不代表当前对象移动过。移动路径会在 onDrawMoveEnd
+    // 回写锚点；这里重复反算屏幕坐标会把平移中的暂态位置持久化。
     _drawState = DrawState.edit(object);
     cancelPaintObjectDrag();
     requestCancelCross();

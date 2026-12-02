@@ -216,6 +216,7 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
     if (controller.isDrawVisible) {
       switch (drawState) {
         case Drawing():
+          // 点击确认当前预置/拖动后的点，不把触摸落点当作新的绘制坐标。
           final pointerOffset = drawState.pointerOffset;
           if (pointerOffset != null && pointerOffset.isFinite) {
             logd('onTapUp draw(drawing) confirm pointer:$pointerOffset');
@@ -371,7 +372,7 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
       final newOffset = anchor + session.delta;
       switch (owner) {
         case TouchGestureOwner.drawDrawing:
-          controller.onDrawUpdate(newOffset);
+          controller.onDrawUpdate(newOffset, showMagnifier: true);
           session.lastDrive = newOffset;
         case TouchGestureOwner.businessOverlay:
           controller.onBusinessOverlayDragUpdate(newOffset, newOffset - session.lastDrive);
@@ -502,7 +503,7 @@ class _TouchGestureDetectorState extends GestureDetectorState<TouchGestureDetect
         // [onTapUp] 完成。抢占前也是这个语义 —— [TapGestureRecognizer] 的
         // `postAcceptSlopTolerance` 就是 `touchSlop`, 位移越过它之后 Tap 会自我 reject 并
         // 停止跟踪, `onTapUp` 根本不会来, 所以拖完从来不确认。
-        break;
+        controller.onDrawDragEnd();
       case TouchGestureOwner.businessOverlay:
         if (session.canceled) {
           controller.onBusinessOverlayDragCancel();
